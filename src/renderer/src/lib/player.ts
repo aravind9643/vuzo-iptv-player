@@ -1,5 +1,5 @@
 import type { PEpg, PEpisode, PItem, PLibrary, PSection, PSeries } from '../../../shared/types'
-import { createStore, setState, toast } from './store'
+import { createStore, getState, setState, toast } from './store'
 import { locked, settings } from './settings'
 
 export interface Playing {
@@ -19,10 +19,15 @@ export interface Progress {
   dur: number
   at: number
 }
-interface Saved {
+/** A saved playlist: what to load, and what to call it. */
+export interface Saved {
   source: string
   title: string
   kind: PLibrary['kind']
+  /** items in the last load */
+  count?: number
+  added?: number
+  opened?: number
 }
 
 const load = <T>(k: string, d: T): T => {
@@ -56,6 +61,8 @@ export const player = createStore({
   /** movies and series as posters or a list */
   layout: (localStorage.getItem('player.layout') as 'grid' | 'list') || 'grid',
   palette: false,
+  /** the Add / Edit playlist dialog */
+  adding: null as null | { edit?: Saved },
   /** the film or series whose details are open */
   details: null as null | { item: PItem; section: PSection },
   externals: [] as ('vlc' | 'mpv')[]
@@ -70,33 +77,25 @@ const recentKey = (lib: PLibrary): string => `player.recent.${lib.key}`
 const progKey = (lib: PLibrary): string => `player.progress.${lib.key}`
 
 /** Open a source (M3U link or text, Xtream line, Stalker "portal MAC") in the player. */
-export async function openSource(source: string, autoplay?: boolean): Promise<void> {
+export async function openSource(source: string, autoplay?: boolean, title?: string): Promise<void> {
   source = source.trim()
   if (!source) return
-  setState({ view: 'player' })
-  player.set({
-    source,
-    loading: true,
-    error: '',
-    lib: null,
-    playing: null,
-    series: null,
-    group: '',
-    q: ''
-  })
+  if (!['player', 'dashboard', 'live', 'movies', 'series', 'guide', 'favorites', 'recent', 'search'].includes(getState().view))
+    setState({ view: 'dashboard' })
+  player.set({ source, loading: true, error: '', lib: null, playing: null, series: null, details: null, group: '', q: '', mode: 'browse' })
   const lib = await window.api.player.load(source, player.get().fmt)
+  if (player.get().source !== source) return // another playlist was opened meanwhile
   if (lib.error) {
     player.set({ loading: false, error: lib.error })
     return
   }
   const own = settings.get().epgOverride[lib.key]
   if (own) lib.epgUrl = own
-  const section =
-    (['live', 'movies', 'series'] as PSection[]).find((k) => lib.sections[k]) ?? 'live'
-  const sources = [
-    { source, title: lib.title, kind: lib.kind },
-    ...player.get().sources.filter((s) => s.source !== source)
-  ].slice(0, 12)
+  const section = (['live', 'movies', 'series'] as PSection[]).find((k) => lib.sections[k]) ?? 'live'
+  const old = player.get().sources.find((s) => s.source === source)
+  const count = Object.values(lib.sections).reduce((n, x) => n + (x?.items.length ?? 0), 0)
+  const entry: Saved = { source, title: title || old?.title || lib.title, kind: lib.kind, count, added: old?.added ?? Date.now(), opened: Date.now() }
+  const sources = [entry, ...player.get().sources.filter((s) => s.source !== source)].slice(0, 50)
   save('player.sources', sources)
   player.set({
     loading: false,
@@ -104,7 +103,8 @@ export async function openSource(source: string, autoplay?: boolean): Promise<vo
     section,
     sources,
     favs: load(favKey(lib), []),
-    recent: load(recentKey(lib), [])
+    recent: load(recentKey(lib), []),
+    progress: load(progKey(lib), [])
   })
   if (autoplay) {
     const first = lib.sections[section]?.items[0]
@@ -114,6 +114,12 @@ export async function openSource(source: string, autoplay?: boolean): Promise<vo
 
 export function forgetSource(source: string): void {
   const sources = player.get().sources.filter((s) => s.source !== source)
+  save('player.sources', sources)
+  player.set({ sources, ...(player.get().source === source ? { lib: null, source: '', playing: null } : {}) })
+}
+
+export function renameSource(source: string, title: string): void {
+  const sources = player.get().sources.map((s) => (s.source === source ? { ...s, title } : s))
   save('player.sources', sources)
   player.set({ sources })
 }

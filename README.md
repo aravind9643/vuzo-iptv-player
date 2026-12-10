@@ -34,3 +34,7 @@ npm run build:win  # installer
 ```
 
 The checking engine runs in the main process (`src/main/engine`). The UI (`src/renderer`) talks to it only through the preload API.
+
+## Credits
+
+The player layout (icon rail, playlist switcher, dashboard, Live TV with day guide, film and series pages, Add playlist dialog) follows [IPTVnator](https://github.com/4gray/iptvnator) by 4gray, MIT licence.

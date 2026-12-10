@@ -34,11 +34,14 @@ export function MediaView({ section }: { section: PSection }): React.JSX.Element
 
   if (playing && playing.section === section)
     return (
-      <div className="relative h-full">
-        <Screen />
-        <button onClick={() => player.set({ playing: null })} className="absolute left-4 top-4 z-10 inline-flex items-center gap-1.5 rounded-xl bg-black/55 px-3 py-1.5 text-[12.5px] font-medium text-white backdrop-blur hover:bg-black/75">
-          <ArrowLeft size={14} /> Back
-        </button>
+      <div className="flex h-full flex-col bg-black">
+        <div className="flex h-11 flex-none items-center gap-3 px-3">
+          <button onClick={() => player.set({ playing: null })} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-white/85 hover:bg-white/10">
+            <ArrowLeft size={14} /> Back
+          </button>
+          <span className="truncate text-[13px] text-white/60">{playing.episode ? `${playing.item.name} · S${playing.episode.season} E${playing.episode.num}` : playing.item.name}</span>
+        </div>
+        <div className="min-h-0 flex-1"><Screen /></div>
       </div>
     )
   if (details) return <DetailsPage />

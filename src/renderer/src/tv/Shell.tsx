@@ -58,7 +58,7 @@ export function TopBar(): React.JSX.Element {
   const cur = sources.find((s) => s.source === source)
   const sec = SECTION_OF[view]
   const crumb = sec ? `${{ live: 'Live TV', movies: 'Movies', series: 'Series' }[sec]}${view === 'guide' ? ' / Guide' : ` / ${group && !group.startsWith('\u0001') ? group : 'All items'}`}` : view === 'favorites' ? 'Favourites' : view === 'recent' ? 'Recently viewed' : 'Everything'
-  const searchable = !!lib && ['live', 'movies', 'series', 'favorites', 'recent', 'search'].includes(view) && !details
+  const searchable = !!lib && ['live', 'guide', 'movies', 'series', 'favorites', 'recent', 'search'].includes(view) && !details
   void canGoBack
 
   return (

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, Clapperboard, Download, Heart, LayoutGrid, List, Play, RotateCcw, Star } from 'lucide-react'
+import { X, Clapperboard, Download, Heart, LayoutGrid, List, Play, RotateCcw, Star } from 'lucide-react'
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import type { PDetails, PEpisode } from '../../../shared/types'
@@ -45,7 +45,7 @@ export function DetailsPage(): React.JSX.Element {
   return (
     <div className="relative h-full overflow-auto">
       {/* backdrop */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[560px] overflow-hidden">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] overflow-hidden">
         {art && (
           <motion.img key={art} initial={{ scale: 1.08, opacity: 0 }} animate={{ scale: 1, opacity: 0.55 }} transition={{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }} src={art} alt=""
             className={clsx('h-full w-full object-cover', !d?.backdrop && 'scale-125 blur-2xl')} />
@@ -54,19 +54,19 @@ export function DetailsPage(): React.JSX.Element {
         <div className="absolute inset-0 bg-gradient-to-r from-[var(--bg)] via-[var(--bg)]/40 to-transparent" />
       </div>
 
-      <div className="relative mx-auto max-w-[1200px] px-10 pb-12 pt-6">
-        <button onClick={() => player.set({ details: null })} className="mb-6 inline-flex items-center gap-1.5 rounded-xl bg-black/30 px-3 py-1.5 text-[12.5px] font-medium backdrop-blur hover:bg-black/50">
-          <ArrowLeft size={14} /> Back
-        </button>
-        <div className="flex gap-9">
-          <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring, delay: 0.05 }} className="hidden w-[250px] flex-none md:block">
+      <button title="Close" onClick={() => player.set({ details: null })} className="absolute right-5 top-5 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60">
+        <X size={17} />
+      </button>
+      <div className="relative px-9 pb-12 pt-16">
+        <div className="flex gap-8">
+          <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring, delay: 0.05 }} className="hidden w-[190px] flex-none md:block">
             <div className="aspect-[2/3] overflow-hidden rounded-2xl bg-panel2 shadow-[0_30px_60px_-20px_rgba(0,0,0,.8)] ring-1 ring-white/10">
               {(d?.poster || item.logo) && <img src={d?.poster || item.logo} alt="" className="h-full w-full object-cover" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />}
             </div>
           </motion.div>
-          <motion.div initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring, delay: 0.1 }} className="min-w-0 flex-1 pt-6">
+          <motion.div initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring, delay: 0.1 }} className="min-w-0 flex-1 pt-2">
             <div className="text-[11.5px] font-bold uppercase tracking-[.18em] text-[var(--accent)]">{isSeries ? 'Series' : 'Movie'}{fav ? ' · Favourite' : ''}</div>
-            <h1 className="mt-2 text-[40px] font-bold leading-[1.05] tracking-tight">{d?.title || item.name}</h1>
+            <h1 className="mt-2 text-[32px] font-bold leading-[1.08] tracking-tight">{d?.title || item.name}</h1>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {rating > 0 && <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400/15 px-2 py-1 text-[12px] font-semibold text-amber-300"><Star size={12} fill="currentColor" /> {rating.toFixed(1)}</span>}
               {chips.map((c) => <span key={c} className="rounded-lg bg-white/10 px-2 py-1 text-[12px] text-[var(--text)]/85 backdrop-blur">{c}</span>)}
@@ -84,7 +84,7 @@ export function DetailsPage(): React.JSX.Element {
 
             <div className="mt-6 flex flex-wrap items-center gap-2.5">
               <motion.button whileTap={{ scale: 0.96 }} onClick={playNext} disabled={isSeries && !firstEp && !prog}
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-[14px] font-semibold text-[#0f1115] shadow-[0_10px_30px_-10px_var(--glow)] disabled:opacity-40">
+                className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-[14px] font-semibold text-[#1b0d06] shadow-[0_10px_30px_-10px_var(--glow)] disabled:opacity-40">
                 {prog ? <RotateCcw size={16} /> : <Play size={16} fill="currentColor" />}
                 {prog ? `Resume${prog.episode ? ` S${prog.episode.season}E${prog.episode.num}` : ''} · ${Math.max(1, Math.round((prog.dur - prog.pos) / 60))} min left` : isSeries ? (firstEp ? `Play S${firstEp.season}E${firstEp.num}${firstEp.title ? ` · ${firstEp.title}` : ''}` : 'Loading episodes…') : 'Play'}
               </motion.button>
@@ -177,7 +177,7 @@ function Episodes(): React.JSX.Element {
             ))}
           </div>
           <AnimatePresence mode="wait">
-            <motion.div key={cur + String(grid)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={grid ? 'grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-4' : 'space-y-2'}>
+            <motion.div key={cur + String(grid)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={grid ? 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4' : 'space-y-2'}>
               {eps.map((e) => <Episode key={e.id} e={e} grid={grid} seen={seen(e)} />)}
             </motion.div>
           </AnimatePresence>

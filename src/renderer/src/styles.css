@@ -9,43 +9,48 @@
   --color-bad: #f43f5e;
   --color-orange: #f97316;
   --color-mute: #8b93a7;
-  --color-brand-1: #5b8def;
-  --color-brand-2: #8ab4f8;
+  --color-brand-1: #ff6a3d;
+  --color-brand-2: #ffb547;
   --color-brand-3: #22d3ee;
+}
+
+@theme inline {
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
 }
 
 :root {
   color-scheme: dark;
-  --bg: #0f1115;
-  --bg-2: #14171d;
-  --panel: rgba(28, 32, 40, 0.72);
-  --panel-solid: #191c23;
+  --bg: #0d0c0f;
+  --bg-2: #141217;
+  --panel: rgba(30, 27, 33, 0.74);
+  --panel-solid: #1a171d;
   --panel-2: rgba(255, 255, 255, 0.035);
   --line: rgba(255, 255, 255, 0.075);
   --line-2: rgba(255, 255, 255, 0.13);
-  --text: #e8eaf0;
-  --muted: #9aa0ad;
-  --faint: #626876;
-  --accent: #8ab4f8;
-  --accent-soft: rgba(138, 180, 248, 0.14);
-  --glow: rgba(91, 141, 239, 0.35);
+  --text: #f2ede8;
+  --muted: #a59d97;
+  --faint: #6d6560;
+  --accent: #ff8a5c;
+  --accent-soft: rgba(255, 138, 92, 0.13);
+  --glow: rgba(255, 106, 61, 0.35);
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px -12px rgba(0, 0, 0, 0.6);
 }
 :root.light {
   color-scheme: light;
-  --bg: #f3f4f9;
-  --bg-2: #e9ebf3;
+  --bg: #f7f3ef;
+  --bg-2: #efe9e3;
   --panel: rgba(255, 255, 255, 0.78);
   --panel-solid: #ffffff;
   --panel-2: rgba(16, 24, 40, 0.035);
   --line: rgba(16, 24, 40, 0.08);
   --line-2: rgba(16, 24, 40, 0.15);
-  --text: #12141c;
-  --muted: #5d6478;
-  --faint: #9aa0b1;
-  --accent: #2f6fde;
-  --accent-soft: rgba(47, 111, 222, 0.11);
-  --glow: rgba(47, 111, 222, 0.22);
+  --text: #1c1714;
+  --muted: #6b625b;
+  --faint: #a39a93;
+  --accent: #e4572e;
+  --accent-soft: rgba(228, 87, 46, 0.1);
+  --glow: rgba(228, 87, 46, 0.22);
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 12px 32px -16px rgba(16, 24, 40, 0.22);
 }
 
@@ -86,7 +91,7 @@ textarea,
   height: 420px;
   left: -120px;
   top: -160px;
-  background: radial-gradient(circle, rgba(124, 108, 255, 0.5), transparent 70%);
+  background: radial-gradient(circle, rgba(255, 106, 61, 0.30), transparent 70%);
   animation: drift 22s ease-in-out infinite alternate;
 }
 .ambient::after {
@@ -94,7 +99,7 @@ textarea,
   height: 420px;
   right: -140px;
   top: 30%;
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.28), transparent 70%);
+  background: radial-gradient(circle, rgba(255, 181, 71, 0.14), transparent 70%);
   animation: drift 28s ease-in-out infinite alternate-reverse;
 }
 :root.light .ambient::before,
@@ -261,3 +266,6 @@ mark {
     transition-duration: 0.01ms !important;
   }
 }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

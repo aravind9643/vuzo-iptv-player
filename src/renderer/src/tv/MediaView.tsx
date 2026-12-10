@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, ArrowDownUp } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { PItem, PSection } from '../../../shared/types'
@@ -44,12 +45,22 @@ export function MediaView({ section }: { section: PSection }): React.JSX.Element
         <div className="min-h-0 flex-1"><Screen /></div>
       </div>
     )
-  if (details) return <DetailsPage />
   const label = group === '' ? 'All items' : group === FAV ? 'Favourites' : group === RECENT ? 'Recently viewed' : group
   return (
-    <div className="flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0 flex-col">
+      <AnimatePresence>
+        {details && (
+          <>
+            <motion.div key="dim" className="absolute inset-0 z-20 bg-black/55 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => player.set({ details: null })} />
+            <motion.aside key="sheet" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 320, damping: 36 }}
+              className="absolute inset-y-0 right-0 z-30 w-[min(880px,94%)] overflow-hidden border-l border-line bg-[var(--bg)] shadow-[-30px_0_80px_-20px_rgba(0,0,0,.8)]">
+              <DetailsPage />
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
       <Categories section={section} />
-      <div className="min-w-0 flex-1">
+      <div className="min-h-0 flex-1">
         <PosterGrid
           items={items}
           section={section}

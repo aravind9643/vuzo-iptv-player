@@ -167,7 +167,7 @@ function Hero({ list, favs, progress }: { list: Entry[]; favs: string[]; progres
               </div>
             )}
             <div className="mt-5 flex gap-2.5">
-              <motion.button whileTap={{ scale: 0.96 }} onClick={() => (p ? resume(p) : openItem(cur.item, cur.section))} className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-[13.5px] font-semibold text-[#0f1115]">
+              <motion.button whileTap={{ scale: 0.96 }} onClick={() => (p ? resume(p) : openItem(cur.item, cur.section))} className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-[13.5px] font-semibold text-[#1b0d06]">
                 <Play size={15} fill="currentColor" /> {p ? 'Resume' : cur.section === 'series' ? 'Episodes' : 'Play'}
               </motion.button>
               <motion.button whileTap={{ scale: 0.96 }} onClick={() => openItem(cur.item, cur.section)} className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-[13.5px] font-medium backdrop-blur hover:bg-white/15">
@@ -342,11 +342,11 @@ export function GuideView(): React.JSX.Element {
   const lockKey = useSettings((s) => `${s.pinHash}|${s.unlocked}|${s.lockWords}`)
   const items = useMemo(() => visible(lib, 'live', group, q, favs, recent), [lib, group, q, favs, recent, lockKey]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="flex h-full min-h-0">
+    <div className="flex h-full min-h-0 flex-col">
       <Categories section="live" />
-      <div className="flex min-w-0 flex-1 flex-col">
-        {playing?.section === 'live' && <div className="h-[40%] flex-none border-b border-line"><Screen /></div>}
-        <div className="min-h-0 flex-1"><Guide items={items} /></div>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5">
+        {playing?.section === 'live' && <div className="h-[38%] flex-none overflow-hidden rounded-2xl ring-1 ring-line"><Screen /></div>}
+        <div className="min-h-0 flex-1 overflow-hidden rounded-2xl bg-panel2 ring-1 ring-line"><Guide items={items} /></div>
       </div>
     </div>
   )
@@ -367,13 +367,13 @@ export function Welcome(): React.JSX.Element {
       <div className="mx-auto max-w-[980px] px-8 py-14">
         <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={spring} className="text-center">
           <motion.div animate={{ y: [0, -6, 0] }} transition={{ repeat: Infinity, duration: 4, ease: 'easeInOut' }} className="mx-auto mb-6 grid h-20 w-20 place-items-center rounded-3xl bg-gradient-to-br from-brand-1 to-brand-2 shadow-[0_20px_50px_-12px_var(--glow)]">
-            <Tv size={36} className="text-[#0f1115]" />
+            <Tv size={36} className="text-[#1b0d06]" />
           </motion.div>
           <h1 className="text-[30px] font-bold tracking-tight">{sources.length ? 'Your playlists' : 'Welcome to IPTV Player'}</h1>
           <p className="mx-auto mt-2 max-w-[520px] text-[14px] text-muted">
             {sources.length ? 'Pick a playlist to open, or add another one.' : 'Add an M3U playlist, an Xtream Codes account or a Stalker portal to start watching live TV, movies and series.'}
           </p>
-          <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} onClick={() => player.set({ adding: {} })} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-6 py-3 text-[14px] font-semibold text-[#0f1115] shadow-[0_12px_30px_-10px_var(--glow)]">
+          <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} onClick={() => player.set({ adding: {} })} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-6 py-3 text-[14px] font-semibold text-[#1b0d06] shadow-[0_12px_30px_-10px_var(--glow)]">
             <Plus size={17} /> Add playlist
           </motion.button>
         </motion.div>

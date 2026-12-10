@@ -1,0 +1,248 @@
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { join } from 'path'
+import fs from 'node:fs/promises'
+import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import icon from '../../resources/icon.png?asset'
+import type { LinkResult, PlaylistRequest, StreamOptions } from '../shared/types'
+import { detect, expandLines } from './engine/detect'
+import { History } from './engine/history'
+import { Batch, StreamJob, prepareStreams } from './engine/jobs'
+import { exportStreams, buildPlaylist } from './engine/playlist'
+import { stalkerCategoryCounts, stalkerInfo } from './engine/stalker'
+import { xtreamInfo } from './engine/xtream'
+import { startLocalServer, localBase } from './localServer'
+
+let win: BrowserWindow | null = null
+const history = new History(join(app.getPath('userData'), 'history'))
+const batches = new Map<string, Batch>()
+const streams = new Map<string, StreamJob>()
+
+const send = (channel: string, payload: unknown): void => {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+}
+const streamEmit: ConstructorParameters<typeof StreamJob>[6] = (ev) => send('streams:progress', ev)
+
+/** Forget finished jobs after an hour so memory does not keep growing. */
+setInterval(() => {
+  const old = Date.now() - 60 * 60_000
+  for (const [id, j] of streams)
+    if (!j.running && j.finished && j.finished < old) streams.delete(id)
+  for (const [id, b] of batches) if (b.history && !b.results.includes(null)) batches.delete(id)
+}, 10 * 60_000)
+
+function createWindow(): void {
+  win = new BrowserWindow({
+    width: 1320,
+    height: 880,
+    minWidth: 980,
+    minHeight: 640,
+    show: false,
+    frame: false, // custom title bar in the UI
+    backgroundColor: '#0a0c12',
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false }
+  })
+  win.on('ready-to-show', () => win?.show())
+  win.on('maximize', () => send('win:state', { maximized: true }))
+  win.on('unmaximize', () => send('win:state', { maximized: false }))
+  win.webContents.setWindowOpenHandler((d) => {
+    shell.openExternal(d.url)
+    return { action: 'deny' }
+  })
+  if (is.dev && process.env['ELECTRON_RENDERER_URL'])
+    win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  else win.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
+function registerIpc(): void {
+  // window controls
+  ipcMain.handle('win:minimize', () => win?.minimize())
+  ipcMain.handle('win:maximize', () => (win?.isMaximized() ? win.unmaximize() : win?.maximize()))
+  ipcMain.handle('win:close', () => win?.close())
+
+  // detection of what was pasted
+  ipcMain.handle('detect', (_e, text: string) => {
+    const lines = expandLines(text)
+    if (text.trimStart().startsWith('#EXTM3U') || !lines.length)
+      return { kind: text.trim() ? 'text' : '', links: [] }
+    return {
+      kind: lines.length > 1 ? 'many' : detect(lines[0]).kind,
+      links: lines.map((l) => detect(l))
+    }
+  })
+
+  // many links
+  ipcMain.handle('batch:start', (_e, text: string) => {
+    const lines = expandLines(text)
+    if (!lines.length) return { error: 'No links found.' }
+    const b = new Batch(lines.slice(0, 500), text, (ev) => send('batch:progress', ev), history)
+    batches.set(b.id, b)
+    void b.run()
+    return {
+      id: b.id,
+      total: b.lines.length,
+      links: b.links,
+      capped: lines.length > 500 ? lines.length : 0
+    }
+  })
+  ipcMain.handle('batch:stop', (_e, id: string) => {
+    const b = batches.get(id)
+    if (b) b.cancelled = true
+  })
+
+  // single accounts
+  ipcMain.handle('xtream:info', async (_e, a: { server: string; user: string; pass: string }) => {
+    const d = await xtreamInfo(a.server, a.user, a.pass)
+    if (!d.error) {
+      const good = (d.summary ?? []).some(([, k, v]) => k === 'Status' && String(v).includes('✅'))
+      let host = a.server
+      try {
+        host = new URL(a.server).hostname
+      } catch {
+        /* keep */
+      }
+      d.history = await history.save(
+        'xtream',
+        `Xtream · ${a.user} @ ${host}`,
+        { input: a, data: d },
+        +good,
+        +!good
+      )
+    }
+    return d
+  })
+  ipcMain.handle('stalker:info', async (_e, a: { portal: string; mac: string }) => {
+    const d = await stalkerInfo(a.portal, a.mac)
+    if (!d.error) {
+      const good = (d.summary ?? []).some(([, k, v]) => k === 'Status' && String(v).includes('✅'))
+      let host = a.portal
+      try {
+        host = new URL(a.portal).hostname
+      } catch {
+        /* keep */
+      }
+      d.history = await history.save(
+        'stalker',
+        `Stalker · ${a.mac.toUpperCase()} @ ${host}`,
+        { input: a, data: d },
+        +good,
+        +!good
+      )
+    }
+    return d
+  })
+  ipcMain.handle(
+    'categories:count',
+    async (
+      _e,
+      a: {
+        line: string
+        kind: 'VOD' | 'Series'
+        only?: string[] | null
+        history?: string | null
+        index?: number
+      }
+    ) => {
+      const d = detect(a.line)
+      if (d.kind !== 'stalker' || !d.mac) return { error: 'Only Stalker accounts need this.' }
+      try {
+        const counts = await stalkerCategoryCounts(d.url, d.mac, a.kind, a.only)
+        if (a.history) {
+          // keep the counts in the saved check too
+          await history.patch(a.history, (rec) => {
+            const target = (
+              a.index !== undefined
+                ? (rec.results as LinkResult[])?.[a.index]
+                : (rec.data as LinkResult)
+            ) as LinkResult | undefined
+            const list = target?.categories?.[a.kind]
+            if (list) for (const c of list) if (counts[c[0]] !== undefined) c[1] = counts[c[0]]
+          })
+        }
+        return { counts }
+      } catch (e) {
+        return { error: (e as Error).message }
+      }
+    }
+  )
+
+  // playlist stream checks
+  ipcMain.handle('streams:start', async (_e, o: StreamOptions) => {
+    const j = await prepareStreams(o, streamEmit, history)
+    if ('error' in j) return j
+    streams.set(j.id, j)
+    void j.run(o.workers, o.timeout)
+    return j.start()
+  })
+  ipcMain.handle('streams:stop', (_e, id: string) => {
+    const j = streams.get(id)
+    if (j) j.cancelled = true
+  })
+  ipcMain.handle(
+    'streams:export',
+    async (_e, a: { id: string; fmt: 'm3u' | 'csv'; which: 'ok' | 'playable' | 'all' }) => {
+      const j = streams.get(a.id)
+      if (!j) return { error: 'That check is no longer open — reopen it from History.' }
+      const text = exportStreams(j.entries, j.results, j.header, a.fmt, a.which)
+      return saveFile(a.fmt === 'csv' ? 'check-results.csv' : `checked-${a.which}.m3u`, text)
+    }
+  )
+
+  // playlists
+  ipcMain.handle('playlist:build', (_e, req: PlaylistRequest) => buildPlaylist(req, localBase()))
+  ipcMain.handle('file:save', (_e, a: { name: string; text: string }) => saveFile(a.name, a.text))
+  ipcMain.handle('open:external', (_e, url: string) => shell.openExternal(url))
+
+  // history
+  ipcMain.handle('history:list', () => history.list())
+  ipcMain.handle('history:delete', (_e, id?: string) => history.remove(id))
+  ipcMain.handle('history:folder', () => shell.openPath(join(app.getPath('userData'), 'history')))
+  ipcMain.handle('history:open', async (_e, id: string) => {
+    const rec = await history.get(id)
+    if (!rec) return { error: 'That check is no longer in the history.' }
+    if (rec.kind === 'streams') {
+      const j = StreamJob.restore(rec, streamEmit, history)
+      streams.set(j.id, j)
+      const rows = j.order.map((i) => j.row(i))
+      return {
+        kind: 'streams',
+        id: rec.id,
+        time: rec.time,
+        title: rec.title,
+        source: rec.source,
+        ...j.start(),
+        rows,
+        seconds: Number(rec.seconds ?? 0)
+      }
+    }
+    return rec
+  })
+}
+
+async function saveFile(name: string, text: string): Promise<{ saved?: string; error?: string }> {
+  if (!win) return { error: 'No window' }
+  const ext = name.split('.').pop() ?? 'txt'
+  const r = await dialog.showSaveDialog(win, {
+    defaultPath: join(app.getPath('downloads'), name),
+    filters: [{ name: ext.toUpperCase(), extensions: [ext] }]
+  })
+  if (r.canceled || !r.filePath) return {}
+  await fs.writeFile(r.filePath, text, 'utf8')
+  return { saved: r.filePath }
+}
+
+app.whenReady().then(async () => {
+  electronApp.setAppUserModelId('com.aravind.iptvchecker')
+  app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
+  await startLocalServer()
+  registerIpc()
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})

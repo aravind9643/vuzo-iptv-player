@@ -1,0 +1,99 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type {
+  AccountInfo,
+  Detected,
+  HistoryMeta,
+  LinkResult,
+  PlaylistRequest,
+  PlaylistResult,
+  StreamJobStart,
+  StreamOptions,
+  StreamRow
+} from '../shared/types'
+
+type Off = () => void
+const on = <T>(channel: string, cb: (payload: T) => void): Off => {
+  const fn = (_: unknown, p: T): void => cb(p)
+  ipcRenderer.on(channel, fn)
+  return () => ipcRenderer.removeListener(channel, fn)
+}
+
+/** Everything the UI can ask the app to do. */
+const api = {
+  win: {
+    minimize: () => ipcRenderer.invoke('win:minimize'),
+    maximize: () => ipcRenderer.invoke('win:maximize'),
+    close: () => ipcRenderer.invoke('win:close'),
+    onState: (cb: (s: { maximized: boolean }) => void): Off => on('win:state', cb)
+  },
+  detect: (text: string): Promise<{ kind: string; links: Detected[] }> =>
+    ipcRenderer.invoke('detect', text),
+  batch: {
+    start: (
+      text: string
+    ): Promise<{
+      id?: string
+      total?: number
+      links?: Detected[]
+      capped?: number
+      error?: string
+    }> => ipcRenderer.invoke('batch:start', text),
+    stop: (id: string) => ipcRenderer.invoke('batch:stop', id),
+    onProgress: (
+      cb: (ev: {
+        id: string
+        i?: number
+        result?: LinkResult
+        done?: boolean
+        history?: string | null
+      }) => void
+    ): Off => on('batch:progress', cb)
+  },
+  xtreamInfo: (a: { server: string; user: string; pass: string }): Promise<AccountInfo> =>
+    ipcRenderer.invoke('xtream:info', a),
+  stalkerInfo: (a: { portal: string; mac: string }): Promise<AccountInfo> =>
+    ipcRenderer.invoke('stalker:info', a),
+  countCategories: (a: {
+    line: string
+    kind: 'VOD' | 'Series'
+    only?: string[] | null
+    history?: string | null
+    index?: number
+  }): Promise<{ counts?: Record<string, number>; error?: string }> =>
+    ipcRenderer.invoke('categories:count', a),
+  streams: {
+    start: (o: StreamOptions): Promise<StreamJobStart> => ipcRenderer.invoke('streams:start', o),
+    stop: (id: string) => ipcRenderer.invoke('streams:stop', id),
+    export: (a: {
+      id: string
+      fmt: 'm3u' | 'csv'
+      which: 'ok' | 'playable' | 'all'
+    }): Promise<{ saved?: string; error?: string }> => ipcRenderer.invoke('streams:export', a),
+    onProgress: (
+      cb: (ev: {
+        id: string
+        rows: StreamRow[]
+        done: number
+        total: number
+        running: boolean
+        seconds: number
+        history?: string | null
+      }) => void
+    ): Off => on('streams:progress', cb)
+  },
+  playlist: {
+    build: (r: PlaylistRequest): Promise<PlaylistResult> => ipcRenderer.invoke('playlist:build', r)
+  },
+  saveFile: (name: string, text: string): Promise<{ saved?: string; error?: string }> =>
+    ipcRenderer.invoke('file:save', { name, text }),
+  openExternal: (url: string) => ipcRenderer.invoke('open:external', url),
+  history: {
+    list: (): Promise<HistoryMeta[]> => ipcRenderer.invoke('history:list'),
+    open: (id: string): Promise<Record<string, unknown>> => ipcRenderer.invoke('history:open', id),
+    remove: (id?: string): Promise<number> => ipcRenderer.invoke('history:delete', id),
+    folder: () => ipcRenderer.invoke('history:folder')
+  }
+}
+
+export type Api = typeof api
+contextBridge.exposeInMainWorld('api', api)

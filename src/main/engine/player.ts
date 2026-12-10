@@ -57,15 +57,16 @@ async function m3uLibrary(source: string): Promise<PLibrary> {
     else live.push(it)
   })
   const isUrl = /^https?:/i.test(source.trim())
+  const isFile = !isUrl && !source.includes('\n') && /\.m3u8?$/i.test(source.trim())
   const sections: PLibrary['sections'] = {}
   if (live.length) sections.live = section(live)
   if (movies.length) sections.movies = section(movies)
   // series episodes in an M3U are already single files: show them as a playable list
   if (series.length) sections.series = section(series)
   return {
-    key: `m3u:${hash(isUrl ? source.trim() : text.slice(0, 20000))}`,
+    key: `m3u:${hash(isUrl || isFile ? source.trim() : text.slice(0, 20000))}`,
     kind: 'm3u',
-    title: isUrl ? new URL(source.trim()).host : `Pasted playlist (${entries.length})`,
+    title: isUrl ? new URL(source.trim()).host : isFile ? source.trim().split(/[\\/]/).pop()!.replace(/\.m3u8?$/i, '') : `Pasted playlist (${entries.length})`,
     sections,
     epgUrl: (header['url-tvg'] || header['x-tvg-url'] || '').split(',')[0].trim() || undefined
   }

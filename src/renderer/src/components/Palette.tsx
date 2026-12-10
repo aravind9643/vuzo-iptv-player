@@ -1,3 +1,5 @@
+import { go as nav } from '../tv/nav'
+import { openItem } from '../tv/Home'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   CalendarDays,
@@ -14,8 +16,8 @@ import {
 import clsx from 'clsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PSection } from '../../../shared/types'
-import { openSource, play, player, searchAll, usePlayer } from '../lib/player'
-import { getState, setState, setTheme } from '../lib/store'
+import { openSource, player, searchAll, usePlayer } from '../lib/player'
+import { getState, setTheme } from '../lib/store'
 import { spring, useDebounced } from './ui'
 
 interface Cmd {
@@ -70,8 +72,14 @@ export function Palette(): React.JSX.Element {
       {
         key: 'a:watch',
         icon: <Tv size={15} />,
-        label: 'Go to Watch',
-        run: go(() => setState({ view: 'player' }))
+        label: 'Go to Dashboard',
+        run: go(() => nav('dashboard'))
+      },
+      {
+        key: 'a:add',
+        icon: <Tv size={15} />,
+        label: 'Add playlist',
+        run: go(() => player.set({ adding: {} }))
       },
       ...(lib?.sections.live
         ? [
@@ -79,10 +87,7 @@ export function Palette(): React.JSX.Element {
               key: 'a:guide',
               icon: <CalendarDays size={15} />,
               label: 'Open the TV guide',
-              run: go(() => {
-                setState({ view: 'player' })
-                player.set({ mode: 'guide', section: 'live', series: null })
-              })
+              run: go(() => nav('guide'))
             }
           ]
         : []),
@@ -90,13 +95,13 @@ export function Palette(): React.JSX.Element {
         key: 'a:check',
         icon: <Zap size={15} />,
         label: 'Check links',
-        run: go(() => setState({ view: 'check' }))
+        run: go(() => nav('check'))
       },
       {
         key: 'a:history',
         icon: <History size={15} />,
         label: 'Saved checks',
-        run: go(() => setState({ view: 'history' }))
+        run: go(() => nav('history'))
       },
       getState().theme === 'dark'
         ? {
@@ -125,11 +130,7 @@ export function Palette(): React.JSX.Element {
       icon: SEC_ICON[section],
       label: item.name,
       hint: item.group,
-      run: go(() => {
-        setState({ view: 'player' })
-        player.set({ mode: 'browse', section })
-        void play(item, section)
-      })
+      run: go(() => openItem(item, section))
     }))
     return t ? [...items, ...acts] : acts
   }, [q, lib, sources]) // eslint-disable-line react-hooks/exhaustive-deps

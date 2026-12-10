@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import type { Entry } from '../../shared/types'
 import { httpGet } from './http'
 
@@ -48,6 +49,8 @@ export async function loadText(source: string): Promise<string> {
     const r = await httpGet(s, { timeout: 30, size: 50_000_000, ranged: false })
     return r.body.toString('utf8')
   }
+  // a playlist file on this PC
+  if (!s.includes('\n') && /\.m3u8?$/i.test(s) && existsSync(s)) return readFileSync(s, 'utf8')
   return source
 }
 

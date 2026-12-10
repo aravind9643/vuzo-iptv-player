@@ -107,6 +107,7 @@ const api = {
       ipcRenderer.invoke('player:guide', q),
     vodInfo: (source: string, id: string): Promise<PDetails> =>
       ipcRenderer.invoke('player:vodInfo', { source, id }),
+    pickM3u: (): Promise<string> => ipcRenderer.invoke('player:pickM3u'),
     pickXmltv: (): Promise<string> => ipcRenderer.invoke('player:pickXmltv'),
     externals: (): Promise<('vlc' | 'mpv')[]> => ipcRenderer.invoke('player:externals'),
     external: (app: 'vlc' | 'mpv', url: string, title: string): Promise<{ error?: string }> =>

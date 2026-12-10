@@ -46,6 +46,12 @@ export function want(
   missing.forEach((i) => inflight.set(i.id, p))
   return p
 }
+/** One window for every fetch: the cache keeps a channel's first answer. */
+export const span = (): [number, number] => {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  return [d.getTime() - 7 * 86400_000, d.getTime() + 4 * 86400_000]
+}
 export let lastError = ''
 export const programmes = (id: string): PEpg[] | undefined => cache.get(id)
 

@@ -42,7 +42,7 @@ import {
 import { Button, Seg, Spinner, spring, useDebounced } from './ui'
 import { VideoPlayer } from './VideoPlayer'
 import { Guide } from './Guide'
-import { programmes, useGuideVersion, want } from '../lib/guide'
+import { programmes, span, useGuideVersion, want } from '../lib/guide'
 import { toast } from '../lib/store'
 import { locked, relock, unlock, useSettings } from '../lib/settings'
 
@@ -560,7 +560,7 @@ function Browser(): React.JSX.Element {
   )
 }
 
-function Group({
+export function Group({
   active,
   onClick,
   label,
@@ -592,7 +592,7 @@ function Group({
 
 const ROW = 54
 /** Only the rows on screen are drawn, so lists of tens of thousands stay smooth. */
-function VirtualList({
+export function VirtualList({
   items,
   section,
   playingId,
@@ -712,7 +712,7 @@ function VirtualList({
   )
 }
 
-function Episodes(): React.JSX.Element {
+export function Episodes(): React.JSX.Element {
   const series = usePlayer((s) => s.series)!
   const playing = usePlayer((s) => s.playing)
   const [season, setSeason] = useState('')
@@ -856,7 +856,7 @@ function SearchBox({
 const CARD_W = 168
 const CARD_H = 300
 /** Films and series as posters; only the rows on screen are drawn. */
-function PosterGrid({
+export function PosterGrid({
   items,
   section,
   favs,
@@ -900,7 +900,7 @@ function PosterGrid({
         className="sticky top-0 z-10 -mx-5 bg-[var(--bg)]/85 px-5 pb-2 pt-3 backdrop-blur"
         style={{ maxWidth: 'none' }}
       >
-        <div className="max-w-[420px]">{head}</div>
+        <div>{head}</div>
       </div>
       {cont.length > 0 && (
         <div className="pb-2 pt-2" style={{ height: headH - 70 }}>
@@ -1029,13 +1029,13 @@ function PosterGrid({
 }
 
 /** Now / next for the channel on screen, from the guide (or the portal). */
-function NowNext({ item }: { item: PItem }): React.JSX.Element | null {
+export function NowNext({ item }: { item: PItem }): React.JSX.Element | null {
   const lib = usePlayer((s) => s.lib)!
   const source = usePlayer((s) => s.source)
   useGuideVersion()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    void want(lib, source, [item], Date.now() - 3600_000, Date.now() + 6 * 3600_000)
+    void want(lib, source, [item], ...span())
     const c = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(c)
   }, [lib, source, item])
@@ -1088,7 +1088,7 @@ function NowNext({ item }: { item: PItem }): React.JSX.Element | null {
   )
 }
 
-function PinPrompt({ hidden }: { hidden: number }): React.JSX.Element {
+export function PinPrompt({ hidden }: { hidden: number }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [pin, setPin] = useState('')
   const [bad, setBad] = useState(false)

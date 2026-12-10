@@ -231,6 +231,10 @@ function registerIpc(): void {
     return shell.openPath(dir)
   })
   ipcMain.handle('dl:open', (_e, file: string) => shell.openPath(file))
+  ipcMain.handle('player:pickM3u', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Choose a playlist', filters: [{ name: 'Playlist', extensions: ['m3u', 'm3u8'] }], properties: ['openFile'] })
+    return r.canceled ? '' : r.filePaths[0]
+  })
   ipcMain.handle('player:pickXmltv', async () => {
     const r = await dialog.showOpenDialog(win!, {
       title: 'Choose a programme guide (XMLTV)',

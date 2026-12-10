@@ -26,6 +26,20 @@ export function createStore<T extends object>(init: T) {
   return { get, set, use }
 }
 
+export type View =
+  | 'dashboard'
+  | 'live'
+  | 'movies'
+  | 'series'
+  | 'guide'
+  | 'search'
+  | 'favorites'
+  | 'recent'
+  | 'player'
+  | 'check'
+  | 'history'
+  | 'downloads'
+  | 'settings'
 export type Mode = 'm3u' | 'xt' | 'st' | 'many' | ''
 export type SortKey =
   'i' | 'link' | 'ok' | 'days' | 'live' | 'vod' | 'series' | 'cats' | 'conn' | 's'
@@ -72,7 +86,7 @@ export interface Toast {
 
 export const store = createStore({
   theme: (localStorage.getItem('theme') as 'dark' | 'light') || 'dark',
-  view: 'player' as 'check' | 'player' | 'history' | 'downloads' | 'settings',
+  view: 'dashboard' as View,
   text: '',
   detected: { kind: '', links: [] as Detected[] },
   mode: '' as Mode,

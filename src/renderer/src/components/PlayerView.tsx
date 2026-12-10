@@ -53,10 +53,10 @@ function SourcePicker({ loading, error }: { loading: boolean; error: string }): 
   const [text, setText] = useState('')
   return (
     <div className="mx-auto max-w-[860px] px-8 py-10">
-      <h1 className="grad-text text-[30px] font-semibold tracking-tight">Watch</h1>
+      <h1 className="grad-text text-[30px] font-semibold tracking-tight">What would you like to watch?</h1>
       <p className="mb-6 text-[13.5px] text-muted">
-        Open an M3U playlist, an Xtream account or a Stalker portal with its MAC, and browse it like
-        a TV.
+        Paste an M3U playlist, an Xtream account or a Stalker portal with its MAC. Your last source
+        opens automatically next time.
       </p>
       <div className="glow-border glass rounded-2xl p-4">
         <textarea

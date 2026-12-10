@@ -45,7 +45,7 @@ export default function App(): React.JSX.Element {
       } else if (e.key === 'Escape' && getState().status?.stop && !getState().dialog)
         getState().status!.stop!()
       else if (!typing && !e.ctrlKey && !e.metaKey && !getState().dialog) {
-        if (e.key === 'c' && getState().view !== 'player') setState({ view: 'check' })
+        if (e.key === 'c' && getState().view === 'history') setState({ view: 'check' })
         if (e.key === 'h') setState({ view: 'history' })
         if (e.key === 'w' && getState().view !== 'player') setState({ view: 'player' })
         if (e.key === '/') {

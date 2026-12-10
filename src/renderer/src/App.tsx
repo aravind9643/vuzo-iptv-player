@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { runCheck } from './lib/actions'
 import { getState, setState, useStore, type View } from './lib/store'
 import { player, usePlayer } from './lib/player'
-import { Rail, TopBar } from './tv/Shell'
+import { TopBar } from './tv/Shell'
 import { AddPlaylist } from './tv/AddPlaylist'
 import { LiveView } from './tv/LiveView'
 import { MediaView } from './tv/MediaView'
@@ -94,10 +94,9 @@ export default function App(): React.JSX.Element {
 
   return (
     <div className="ambient relative h-screen overflow-hidden">
-      <Rail />
-      <div className="flex h-full flex-col pl-[72px]">
+      <div className="relative z-10 flex h-full flex-col">
         <TopBar />
-        <main className="relative min-h-0 flex-1 overflow-hidden rounded-tl-2xl border-l border-t border-line bg-[var(--bg-2)]/50">
+        <main className="relative min-h-0 flex-1 overflow-hidden">
           {loading && lib && <motion.div className="absolute inset-x-0 top-0 z-20 h-0.5 origin-left bg-[var(--accent)]" initial={{ scaleX: 0 }} animate={{ scaleX: [0, 0.7, 0.9] }} transition={{ duration: 6 }} />}
           <AnimatePresence mode="wait">
             <motion.div

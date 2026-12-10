@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Eye, EyeOff, FileText, FolderOpen, Link2, Server, Type, X } from 'lucide-react'
+import { ChevronLeft, ClipboardPaste, Eye, EyeOff, FolderOpen, Globe, Radio, Server, X } from 'lucide-react'
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import { spring } from '../components/ui'
@@ -8,6 +8,13 @@ import { forgetSource, openSource, player, renameSource, usePlayer } from '../li
 type Kind = 'm3u' | 'xtream' | 'stalker'
 type M3uMode = 'url' | 'file' | 'text'
 const MAC = /^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/i
+const CARDS: { kind: Kind; mode?: M3uMode; label: string; sub: string; icon: typeof Globe }[] = [
+  { kind: 'm3u', mode: 'url', label: 'Playlist link', sub: 'An M3U or M3U8 address from your provider', icon: Globe },
+  { kind: 'xtream', label: 'Xtream Codes', sub: 'Server, username and password', icon: Server },
+  { kind: 'stalker', label: 'Stalker portal', sub: 'Portal address and a MAC address', icon: Radio },
+  { kind: 'm3u', mode: 'file', label: 'File on this PC', sub: 'Open a .m3u or .m3u8 file', icon: FolderOpen },
+  { kind: 'm3u', mode: 'text', label: 'Paste a playlist', sub: 'Paste the playlist text itself', icon: ClipboardPaste }
+]
 const isUrl = (s: string): boolean => /^https?:\/\/[^\s/]+/i.test(s.trim())
 
 /** Add playlist dialog: M3U (URL / file / text), Xtream Codes, Stalker portal. */
@@ -28,6 +35,7 @@ function Dialog({ edit }: { edit?: { source: string; title: string; kind: Kind }
   const [show, setShow] = useState(false)
   const [mac, setMac] = useState('')
   const [title, setTitle] = useState(edit?.title ?? '')
+  const [chosen, setChosen] = useState(!!edit)
   const close = (): void => player.set({ adding: null })
   useEffect(() => {
     const f = (e: KeyboardEvent): void => void (e.key === 'Escape' && close())
@@ -62,35 +70,34 @@ function Dialog({ edit }: { edit?: { source: string; title: string; kind: Kind }
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 16, scale: 0.97 }}
         transition={spring}
-        className="solid w-[560px] max-w-[92vw] overflow-hidden rounded-2xl shadow-[0_30px_80px_-20px_rgba(0,0,0,.8)]"
+        className="solid w-[600px] max-w-[92vw] overflow-hidden rounded-2xl shadow-[0_30px_80px_-20px_rgba(0,0,0,.8)]"
       >
         <div className="flex items-center justify-between px-6 pb-2 pt-5">
-          <h2 className="text-[18px] font-semibold">{edit ? 'Edit playlist' : 'Add playlist'}</h2>
+          <div>
+            <h2 className="text-[19px] font-semibold tracking-tight">{edit ? 'Edit playlist' : chosen ? CARDS.find((c) => c.kind === kind && (!c.mode || c.mode === mode))?.label : 'Add a playlist'}</h2>
+            {!edit && !chosen && <p className="mt-0.5 text-[12.5px] text-faint">Where are your channels coming from?</p>}
+          </div>
           <button type="button" onClick={close} className="rounded-lg p-1.5 text-faint hover:bg-panel2 hover:text-[var(--text)]"><X size={17} /></button>
         </div>
 
-        {!edit && (
-          <div className="mx-6 mt-2 flex border-b border-line">
-            {([['m3u', 'M3U playlist', FileText], ['xtream', 'Xtream Code', Server], ['stalker', 'Stalker portal', Link2]] as const).map(([k, label, I]) => (
-              <button type="button" key={k} onClick={() => setKind(k)} className={clsx('relative flex flex-1 items-center justify-center gap-2 pb-3 pt-1 text-[13px] font-medium transition-colors', kind === k ? 'text-[var(--accent)]' : 'text-muted hover:text-[var(--text)]')}>
-                <I size={15} /> {label}
-                {kind === k && <motion.span layoutId="addtab" transition={spring} className="absolute inset-x-3 -bottom-px h-[2px] rounded-full bg-[var(--accent)]" />}
-              </button>
+        {!chosen ? (
+          <div className="grid grid-cols-2 gap-3 px-6 pb-6 pt-3">
+            {CARDS.map((c, n) => (
+              <motion.button type="button" key={c.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: n * 0.04 }} whileHover={{ y: -3 }}
+                onClick={() => { setKind(c.kind); if (c.mode) setMode(c.mode); setChosen(true) }}
+                className={clsx('group flex items-start gap-3.5 rounded-2xl bg-panel2 p-4 text-left ring-1 ring-line transition-colors hover:ring-[var(--accent)]/50', n === 0 && 'col-span-2')}>
+                <span className="grid h-11 w-11 flex-none place-items-center rounded-xl bg-gradient-to-br from-brand-1/25 to-brand-2/20 text-[var(--accent)] transition-transform group-hover:scale-110"><c.icon size={19} /></span>
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-semibold">{c.label}</span>
+                  <span className="mt-0.5 block text-[12px] leading-snug text-faint">{c.sub}</span>
+                </span>
+              </motion.button>
             ))}
           </div>
-        )}
-
+        ) : (
         <div className="space-y-4 px-6 py-5">
           {!edit && kind === 'm3u' && (
             <>
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-panel2 p-1 ring-1 ring-line">
-                {([['url', 'Add via URL', Link2], ['file', 'Add via file upload', FolderOpen], ['text', 'Import from text', Type]] as const).map(([m, label, I]) => (
-                  <button type="button" key={m} onClick={() => setMode(m)} className={clsx('relative flex items-center justify-center gap-1.5 rounded-lg py-2 text-[12px] font-medium', mode === m ? 'text-[var(--text)]' : 'text-muted hover:text-[var(--text)]')}>
-                    {mode === m && <motion.span layoutId="m3umode" transition={spring} className="absolute inset-0 rounded-lg bg-[var(--panel-solid)] shadow ring-1 ring-line" />}
-                    <I size={13} className="relative" /><span className="relative">{label}</span>
-                  </button>
-                ))}
-              </div>
               {mode === 'url' && <Field label="Playlist URL (m3u, m3u8)" required value={url} set={setUrl} placeholder="https://example.com/playlist.m3u" autoFocus error={url && !isUrl(url) ? 'Enter a valid http(s) URL' : ''} />}
               {mode === 'file' && (
                 <button type="button" onClick={async () => { const p = await window.api.player.pickM3u(); if (p) { setFile(p); if (!title) setTitle(p.split(/[\\/]/).pop()!.replace(/\.m3u8?$/i, '')) } }}
@@ -127,16 +134,18 @@ function Dialog({ edit }: { edit?: { source: string; title: string; kind: Kind }
           <Field label="Playlist title" value={title} set={setTitle} placeholder={edit ? '' : 'Optional — taken from the playlist if empty'} autoFocus={!!edit} required={!!edit} />
         </div>
 
-        <div className="flex items-center gap-2 border-t border-line px-6 py-4">
+        )}
+        {chosen && <div className="flex items-center gap-2 border-t border-line px-6 py-4">
+          {!edit && <button type="button" onClick={() => setChosen(false)} className="inline-flex items-center gap-1 rounded-xl px-2 py-2 text-[13px] font-medium text-muted hover:text-[var(--text)]"><ChevronLeft size={15} /> Back</button>}
           {edit && (
             <button type="button" onClick={() => { if (confirm(`Remove “${edit.title}”?`)) { forgetSource(edit.source); close() } }} className="rounded-xl px-3 py-2 text-[13px] font-medium text-bad hover:bg-bad/10">Remove</button>
           )}
           <div className="flex-1" />
           <button type="button" onClick={close} className="rounded-xl px-4 py-2 text-[13px] font-medium text-muted hover:bg-panel2 hover:text-[var(--text)]">Cancel</button>
-          <motion.button whileTap={{ scale: 0.96 }} disabled={!valid} className="rounded-xl bg-[var(--accent)] px-5 py-2 text-[13px] font-semibold text-[#0f1115] transition-opacity disabled:cursor-not-allowed disabled:opacity-40">
+          <motion.button whileTap={{ scale: 0.96 }} disabled={!valid} className="rounded-xl bg-[var(--accent)] px-5 py-2 text-[13px] font-semibold text-[#1b0d06] transition-opacity disabled:cursor-not-allowed disabled:opacity-40">
             {edit ? 'Save' : 'Add playlist'}
           </motion.button>
-        </div>
+        </div>}
       </motion.form>
     </motion.div>
   )

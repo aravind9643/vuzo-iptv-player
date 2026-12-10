@@ -36,18 +36,20 @@ export function LiveView(): React.JSX.Element {
   useDigits()
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="flex h-full min-h-0 flex-col">
       <Categories section="live" />
-      <div className="flex w-[400px] flex-none flex-col border-r border-line">
-        <div className="flex h-12 flex-none items-center justify-between px-4">
-          <span className="text-[14px] font-semibold">Channels</span>
-          <span className="tnum text-[12px] text-faint">{items.length.toLocaleString()} channels</span>
+      <div className="flex min-h-0 flex-1 gap-4 px-5 pb-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <div className="aspect-video max-h-[60%] w-full flex-none overflow-hidden rounded-2xl bg-black shadow-[0_30px_60px_-30px_rgba(0,0,0,.9)] ring-1 ring-line"><Screen /></div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl bg-panel2 ring-1 ring-line"><DayGuide pick={info} /></div>
         </div>
-        <div className="min-h-0 flex-1"><Channels items={items} onInfo={setInfo} /></div>
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="aspect-video max-h-[58%] w-full flex-none overflow-hidden bg-black"><Screen /></div>
-        <DayGuide pick={info} />
+        <div className="flex w-[380px] flex-none flex-col overflow-hidden rounded-2xl bg-panel2 ring-1 ring-line">
+          <div className="flex h-12 flex-none items-center justify-between border-b border-line px-4">
+            <span className="text-[13.5px] font-semibold">Channels</span>
+            <span className="tnum rounded-full bg-[var(--line)] px-2 py-0.5 text-[11px] text-muted">{items.length.toLocaleString()}</span>
+          </div>
+          <div className="min-h-0 flex-1 pt-1"><Channels items={items} onInfo={setInfo} /></div>
+        </div>
       </div>
     </div>
   )
@@ -91,7 +93,7 @@ function Channels({ items, onInfo }: { items: PItem[]; onInfo: (i: PItem) => voi
           const cur = (programmes(it.id) ?? []).find((p) => p.start <= now && p.end > now)
           return (
             <div key={it.id} style={{ top: (from + k) * ROW, height: ROW }} className="absolute inset-x-0 py-0.5">
-              <div onClick={() => void play(it, 'live')} className={clsx('group flex h-full cursor-pointer items-center gap-3 rounded-xl px-2.5 transition-colors', on ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/30' : 'hover:bg-panel2')}>
+              <div onClick={() => void play(it, 'live')} className={clsx('group flex h-full cursor-pointer items-center gap-3 rounded-xl px-2.5 transition-colors', on ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/30' : 'hover:bg-[var(--line)]')}>
                 <div className="relative grid h-11 w-11 flex-none place-items-center overflow-hidden rounded-lg bg-panel2 ring-1 ring-line">
                   {it.logo ? <img src={it.logo} alt="" loading="lazy" className="h-full w-full object-contain p-0.5" onError={(e) => (e.currentTarget.style.display = 'none')} /> : <Tv size={16} className="text-faint" />}
                   {on && <Bars />}
@@ -169,7 +171,7 @@ function DayGuide({ pick }: { pick: PItem | null }): React.JSX.Element {
   const playingId = playing?.catchup ? `${playing.item.id}@${playing.catchup.start}` : ''
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col border-t border-line">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-12 flex-none items-center gap-2 px-4">
         <div className="min-w-0 flex-1">
           <div className="truncate text-[14px] font-semibold">{item ? item.name : 'TV guide'}</div>
@@ -202,7 +204,7 @@ function DayGuide({ pick }: { pick: PItem | null }): React.JSX.Element {
                     <span className={clsx('tnum w-[92px] flex-none text-[12px]', past && !isNow ? 'text-faint' : 'text-muted')}>{hm(p.start)} – {hm(p.end)}</span>
                     <span className={clsx('min-w-0 flex-1 truncate text-[13px] font-medium', past && !isNow && 'text-muted')}>{p.title}</span>
                     {isNow && <span className="flex-none rounded-md bg-red-500 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white">LIVE</span>}
-                    {isNow && live?.id !== item.id && <button onClick={() => void play(item, 'live')} className="flex-none rounded-lg bg-[var(--accent)] px-2 py-1 text-[11px] font-semibold text-[#0f1115]">Watch</button>}
+                    {isNow && live?.id !== item.id && <button onClick={() => void play(item, 'live')} className="flex-none rounded-lg bg-[var(--accent)] px-2 py-1 text-[11px] font-semibold text-[#1b0d06]">Watch</button>}
                     {replay && <button title="Watch from the archive" onClick={() => playCatchup(item, p)} className="inline-flex flex-none items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-[var(--accent)] opacity-70 ring-1 ring-[var(--accent)]/40 hover:opacity-100">{on ? <Play size={11} fill="currentColor" /> : <History size={11} />} Catch up</button>}
                   </div>
                   {isNow && <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-[var(--line)]"><div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${pct(p, now)}%` }} /></div>}

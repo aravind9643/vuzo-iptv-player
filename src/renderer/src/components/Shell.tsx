@@ -1,6 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
+import { useActiveDownloads } from './DownloadsView'
 import {
   CheckCircle2,
+  Download,
+  Settings,
   History,
   Tv,
   Info,
@@ -88,11 +91,14 @@ export function TitleBar(): React.JSX.Element {
 const NAV = [
   { v: 'player' as const, icon: Tv, label: 'Watch' },
   { v: 'check' as const, icon: Zap, label: 'Check' },
-  { v: 'history' as const, icon: History, label: 'History' }
+  { v: 'history' as const, icon: History, label: 'History' },
+  { v: 'downloads' as const, icon: Download, label: 'Downloads' },
+  { v: 'settings' as const, icon: Settings, label: 'Settings' }
 ]
 
 export function Sidebar(): React.JSX.Element {
   const view = useStore((s) => s.view)
+  const active = useActiveDownloads()
   return (
     <nav className="relative z-10 flex w-[76px] flex-none flex-col items-center gap-1.5 border-r border-line py-4">
       {NAV.map(({ v, icon: Icon, label }) => (
@@ -120,6 +126,15 @@ export function Sidebar(): React.JSX.Element {
             )}
           />
           <span className="relative">{label}</span>
+          {v === 'downloads' && active > 0 && (
+            <motion.span
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              className="absolute right-2 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-bold text-white"
+            >
+              {active}
+            </motion.span>
+          )}
         </button>
       ))}
     </nav>

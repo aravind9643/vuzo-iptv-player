@@ -9,6 +9,9 @@ import { CopyDialog, PlaylistDialog } from './components/Dialogs'
 import { HistoryView } from './components/HistoryView'
 import { PlayerView } from './components/PlayerView'
 import { Palette } from './components/Palette'
+import { DetailsDialog } from './components/Details'
+import { DownloadsView } from './components/DownloadsView'
+import { SettingsView } from './components/SettingsView'
 import { Sidebar, TitleBar, Toasts } from './components/Shell'
 import { StreamDialog, StreamsView } from './components/StreamsView'
 
@@ -83,6 +86,10 @@ export default function App(): React.JSX.Element {
                 <CheckPage />
               ) : view === 'player' ? (
                 <PlayerView />
+              ) : view === 'downloads' ? (
+                <DownloadsView />
+              ) : view === 'settings' ? (
+                <SettingsView />
               ) : (
                 <HistoryView />
               )}
@@ -93,6 +100,7 @@ export default function App(): React.JSX.Element {
       <CopyDialog />
       <PlaylistDialog />
       <StreamDialog />
+      <DetailsDialog />
       <Palette />
       <Toasts />
     </div>

@@ -2,6 +2,9 @@ import { AnimatePresence, motion } from 'motion/react'
 import {
   ArrowLeft,
   CalendarDays,
+  Download as DownloadIcon,
+  Lock,
+  LockOpen,
   Clock,
   LayoutGrid,
   List,
@@ -23,6 +26,7 @@ import {
   RECENT,
   forgetSource,
   openSource,
+  download,
   play,
   player,
   resume,
@@ -40,6 +44,7 @@ import { VideoPlayer } from './VideoPlayer'
 import { Guide } from './Guide'
 import { programmes, useGuideVersion, want } from '../lib/guide'
 import { toast } from '../lib/store'
+import { locked, relock, unlock, useSettings } from '../lib/settings'
 
 const SECTION: Record<PSection, { label: string; icon: typeof Tv }> = {
   live: { label: 'Live TV', icon: Radio },
@@ -173,9 +178,10 @@ function Browser(): React.JSX.Element {
   const series = usePlayer((s) => s.series)
   const q = useDebounced(q0)
   const sec = lib.sections[section]
+  const lockKey = useSettings((s) => `${s.pinHash}|${s.unlocked}|${s.lockWords}`)
   const items = useMemo(
     () => visible(lib, section, group, q, favs, recent),
-    [lib, section, group, q, favs, recent]
+    [lib, section, group, q, favs, recent, lockKey] // eslint-disable-line react-hooks/exhaustive-deps
   )
   const [gq, setGq] = useState('')
   const groups = useMemo(() => {
@@ -183,9 +189,12 @@ function Browser(): React.JSX.Element {
     const counts = new Map<string, number>()
     for (const i of sec?.items ?? []) counts.set(i.group, (counts.get(i.group) ?? 0) + 1)
     return (sec?.groups ?? [])
-      .filter((g) => !t || g.toLowerCase().includes(t))
+      .filter((g) => !locked(g) && (!t || g.toLowerCase().includes(t)))
       .map((g) => [g, counts.get(g) ?? 0] as const)
-  }, [sec, gq])
+  }, [sec, gq, lockKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const hidden = useMemo(() => (sec?.groups ?? []).filter((g) => locked(g)).length, [sec, lockKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pinSet = useSettings((s) => !!s.pinHash)
+  const unlocked = useSettings((s) => s.unlocked)
   const favN = useMemo(
     () => (sec?.items ?? []).filter((i) => favs.includes(i.id)).length,
     [sec, favs]
@@ -251,20 +260,34 @@ function Browser(): React.JSX.Element {
               : undefined
           }
           onProgress={saveProgress}
-          extra={externals.map((app) => (
-            <button
-              key={app}
-              title={`Open in ${app.toUpperCase()}`}
-              onClick={async () => {
-                const r = await window.api.player.external(app, playing.url, playing.item.name)
-                if (r.error) toast(r.error, 'bad')
-                else toast(`Opened in ${app.toUpperCase()}`, 'ok')
-              }}
-              className="grid h-9 place-items-center rounded-xl px-2 text-[11px] font-bold text-white/90 hover:bg-white/15"
-            >
-              {app.toUpperCase()}
-            </button>
-          ))}
+          extra={[
+            ...(!zapping && !playing.catchup
+              ? [
+                  <button
+                    key="dl"
+                    title="Download"
+                    onClick={() => void download(playing.item, playing.episode)}
+                    className="grid h-9 w-9 place-items-center rounded-xl text-white/90 hover:bg-white/15"
+                  >
+                    <DownloadIcon size={17} />
+                  </button>
+                ]
+              : []),
+            ...externals.map((app) => (
+              <button
+                key={app}
+                title={`Open in ${app.toUpperCase()}`}
+                onClick={async () => {
+                  const r = await window.api.player.external(app, playing.url, playing.item.name)
+                  if (r.error) toast(r.error, 'bad')
+                  else toast(`Opened in ${app.toUpperCase()}`, 'ok')
+                }}
+                className="grid h-9 place-items-center rounded-xl px-2 text-[11px] font-bold text-white/90 hover:bg-white/15"
+              >
+                {app.toUpperCase()}
+              </button>
+            ))
+          ]}
         >
           {zapping && (lib.kind !== 'm3u' || lib.epgUrl) ? <NowNext item={playing.item} /> : null}
         </VideoPlayer>
@@ -432,6 +455,20 @@ function Browser(): React.JSX.Element {
             />
           ))}
         </div>
+        {pinSet && (hidden > 0 || unlocked) && (
+          <div className="border-t border-line px-3 py-2">
+            {unlocked ? (
+              <button
+                onClick={relock}
+                className="inline-flex items-center gap-1.5 text-[12px] text-muted hover:text-[var(--text)]"
+              >
+                <LockOpen size={13} /> Unlocked · lock again
+              </button>
+            ) : (
+              <PinPrompt hidden={hidden} />
+            )}
+          </div>
+        )}
         {lib.note && (
           <div className="border-t border-line px-3 py-2 text-[11px] text-faint">{lib.note}</div>
         )}
@@ -570,7 +607,8 @@ function VirtualList({
   const [top, setTop] = useState(0)
   const [h, setH] = useState(600)
   useEffect(() => {
-    const el = ref.current!
+    const el = ref.current
+    if (!el) return
     const ro = new ResizeObserver(() => setH(el.clientHeight))
     ro.observe(el)
     return () => ro.disconnect()
@@ -580,14 +618,13 @@ function VirtualList({
   }, [items])
   const from = Math.max(0, Math.floor(top / ROW) - 8)
   const to = Math.min(items.length, Math.ceil((top + h) / ROW) + 8)
-  if (!items.length)
-    return <div className="p-8 text-center text-[13px] text-muted">Nothing here.</div>
   return (
     <div
       ref={ref}
       onScroll={(e) => setTop(e.currentTarget.scrollTop)}
       className="h-full overflow-auto"
     >
+      {!items.length && <div className="p-8 text-center text-[13px] text-muted">Nothing here.</div>}
       <div style={{ height: items.length * ROW, position: 'relative' }}>
         {items.slice(from, to).map((it, k) => {
           const on = it.id === playingId
@@ -699,6 +736,12 @@ function Episodes(): React.JSX.Element {
         )}
         <div className="min-w-0">
           <div className="text-[13.5px] font-semibold">{series.item.name}</div>
+          <button
+            onClick={() => player.set({ details: { item: series.item, section: 'series' } })}
+            className="mt-0.5 text-[11.5px] text-[var(--accent)] hover:underline"
+          >
+            More info
+          </button>
           {d?.plot && <div className="mt-1 line-clamp-3 text-[11.5px] text-muted">{d.plot}</div>}
         </div>
       </div>
@@ -735,33 +778,41 @@ function Episodes(): React.JSX.Element {
               .map((e) => {
                 const on = playing?.episode?.id === e.id
                 return (
-                  <button
-                    key={e.id}
-                    onClick={() => play(series.item, 'series', e)}
-                    className={clsx(
-                      'flex w-full items-start gap-3 rounded-xl p-2 text-left transition-colors',
-                      on ? 'bg-[var(--accent-soft)]' : 'hover:bg-panel2'
-                    )}
-                  >
-                    <span className="tnum grid h-8 w-8 flex-none place-items-center rounded-lg bg-panel2 text-[12px] font-semibold">
-                      {e.num}
-                    </span>
-                    <span className="min-w-0">
-                      <span
-                        className={clsx(
-                          'block truncate text-[12.5px] font-medium',
-                          on && 'text-[var(--accent)]'
-                        )}
-                      >
-                        {e.title}
-                      </span>
-                      {(e.duration || e.plot) && (
-                        <span className="line-clamp-2 text-[11px] text-faint">
-                          {[e.duration, e.plot].filter(Boolean).join(' · ')}
-                        </span>
+                  <div key={e.id} className="group/ep relative">
+                    <button
+                      onClick={() => play(series.item, 'series', e)}
+                      className={clsx(
+                        'flex w-full items-start gap-3 rounded-xl p-2 text-left transition-colors',
+                        on ? 'bg-[var(--accent-soft)]' : 'hover:bg-panel2'
                       )}
-                    </span>
-                  </button>
+                    >
+                      <span className="tnum grid h-8 w-8 flex-none place-items-center rounded-lg bg-panel2 text-[12px] font-semibold">
+                        {e.num}
+                      </span>
+                      <span className="min-w-0">
+                        <span
+                          className={clsx(
+                            'block truncate text-[12.5px] font-medium',
+                            on && 'text-[var(--accent)]'
+                          )}
+                        >
+                          {e.title}
+                        </span>
+                        {(e.duration || e.plot) && (
+                          <span className="line-clamp-2 text-[11px] text-faint">
+                            {[e.duration, e.plot].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                    <button
+                      title="Download this episode"
+                      onClick={() => void download(series.item, e)}
+                      className="absolute right-2 top-2 rounded-lg bg-[var(--panel-solid)] p-1.5 text-faint opacity-0 hover:text-[var(--text)] group-hover/ep:opacity-100"
+                    >
+                      <DownloadIcon size={14} />
+                    </button>
+                  </div>
                 )
               })}
           </div>
@@ -821,7 +872,8 @@ function PosterGrid({
   const progress = usePlayer((s) => s.progress)
   const lib = usePlayer((s) => s.lib)!
   useEffect(() => {
-    const el = ref.current!
+    const el = ref.current
+    if (!el) return
     const ro = new ResizeObserver(() =>
       setBox((b) => ({ ...b, w: el.clientWidth, h: el.clientHeight }))
     )
@@ -919,7 +971,10 @@ function PosterGrid({
                   height: CARD_H
                 }}
               >
-                <button onClick={() => play(it, section)} className="block w-full text-left">
+                <button
+                  onClick={() => player.set({ details: { item: it, section } })}
+                  className="block w-full text-left"
+                >
                   <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-panel2 shadow-[0_10px_30px_-15px_rgba(0,0,0,.6)] ring-1 ring-line transition-transform duration-300 group-hover:-translate-y-1 group-hover:ring-[var(--accent)]/50">
                     {it.logo ? (
                       <img
@@ -1030,5 +1085,49 @@ function NowNext({ item }: { item: PItem }): React.JSX.Element | null {
         </div>
       )}
     </motion.div>
+  )
+}
+
+function PinPrompt({ hidden }: { hidden: number }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const [pin, setPin] = useState('')
+  const [bad, setBad] = useState(false)
+  if (!open)
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1.5 text-[12px] text-muted hover:text-[var(--text)]"
+      >
+        <Lock size={13} /> {hidden} hidden · unlock
+      </button>
+    )
+  return (
+    <motion.form
+      initial={{ opacity: 0, y: 4 }}
+      animate={bad ? { x: [0, -8, 8, -5, 5, 0] } : { opacity: 1, y: 0 }}
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (await unlock(pin)) setOpen(false)
+        else {
+          setBad(true)
+          setPin('')
+          setTimeout(() => setBad(false), 400)
+        }
+      }}
+      className="flex gap-1.5"
+    >
+      <input
+        autoFocus
+        type="password"
+        inputMode="numeric"
+        value={pin}
+        onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+        placeholder="PIN"
+        className="field h-8 w-full px-2.5 text-[12.5px]"
+      />
+      <Button size="sm" variant="primary" type="submit">
+        Unlock
+      </Button>
+    </motion.form>
   )
 }

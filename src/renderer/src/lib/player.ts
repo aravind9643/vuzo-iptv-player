@@ -1,5 +1,6 @@
 import type { PEpg, PEpisode, PItem, PLibrary, PSection, PSeries } from '../../../shared/types'
 import { createStore, setState, toast } from './store'
+import { locked, settings } from './settings'
 
 export interface Playing {
   item: PItem
@@ -55,6 +56,8 @@ export const player = createStore({
   /** movies and series as posters or a list */
   layout: (localStorage.getItem('player.layout') as 'grid' | 'list') || 'grid',
   palette: false,
+  /** the film or series whose details are open */
+  details: null as null | { item: PItem; section: PSection },
   externals: [] as ('vlc' | 'mpv')[]
 })
 void window.api.player.externals().then((externals) => player.set({ externals }))
@@ -86,6 +89,8 @@ export async function openSource(source: string, autoplay?: boolean): Promise<vo
     player.set({ loading: false, error: lib.error })
     return
   }
+  const own = settings.get().epgOverride[lib.key]
+  if (own) lib.epgUrl = own
   const section =
     (['live', 'movies', 'series'] as PSection[]).find((k) => lib.sections[k]) ?? 'live'
   const sources = [
@@ -151,6 +156,17 @@ export async function play(item: PItem, section: PSection, episode?: PEpisode): 
     }
     url = r.url
   }
+  const ext = settings.get().defaultPlayer
+  if (ext !== 'builtin') {
+    remember(item)
+    const r = await window.api.player.external(ext, url, episode?.title || item.name)
+    if (!r.error) {
+      if (item.cmd) player.set({ playing: null })
+      toast(`Playing in ${ext.toUpperCase()}`, 'ok')
+      return
+    }
+    toast(`${r.error} — playing here instead`, 'bad')
+  }
   player.set({ playing: { item, url, section, episode } })
   remember(item)
 }
@@ -179,6 +195,7 @@ export function visible(
     const m = new Map(items.map((i) => [i.id, i]))
     out = recent.map((f) => m.get(f)).filter(Boolean) as PItem[]
   } else out = group ? items.filter((i) => i.group === group) : items
+  out = out.filter((i) => !locked(i.group))
   const t = q.trim().toLowerCase()
   return t
     ? out.filter(
@@ -199,14 +216,14 @@ export function step(d: 1 | -1): void {
 
 /** Reopen the last source on start, like a TV that remembers its input. */
 const last = player.get().sources[0]
-if (last && localStorage.getItem('player.resume') !== '0') void openSource(last.source)
+if (last && settings.get().resumeLast) void openSource(last.source)
 
 /** Jump to a channel by its number. */
 export function zap(n: number): void {
   const s = player.get()
   const live = s.lib?.sections.live?.items ?? []
   const it = live.find((x) => x.num === n) ?? live[n - 1]
-  if (it) void play(it, 'live')
+  if (it && !locked(it.group)) void play(it, 'live')
 }
 
 /** Remember how far a film or episode got, for "Continue watching". */
@@ -266,7 +283,7 @@ export function searchAll(q: string, limit = 40): { item: PItem; section: PSecti
   const out: { item: PItem; section: PSection }[] = []
   for (const section of ['live', 'movies', 'series'] as PSection[])
     for (const item of lib.sections[section]?.items ?? []) {
-      if (item.name.toLowerCase().includes(t)) out.push({ item, section })
+      if (item.name.toLowerCase().includes(t) && !locked(item.group)) out.push({ item, section })
       if (out.length >= limit * 3) break
     }
   // names that start with the query first
@@ -277,4 +294,13 @@ export function searchAll(q: string, limit = 40): { item: PItem; section: PSecti
         Number(!b.item.name.toLowerCase().startsWith(t))
     )
     .slice(0, limit)
+}
+
+/** Download a film or episode to the Downloads folder. */
+export async function download(item: PItem, episode?: PEpisode): Promise<void> {
+  const name = episode
+    ? `${item.name} S${episode.season}E${String(episode.num).padStart(2, '0')}${episode.title ? ` ${episode.title}` : ''}`
+    : item.name
+  const r = await window.api.downloads.add(episode?.url ?? item.url, name)
+  toast(r.error ?? `Downloading ${name}`, r.error ? 'bad' : 'ok')
 }

@@ -246,3 +246,57 @@ describe('xmltv guide', () => {
     expect(g.byName.get(norm('US: CNN (backup)'))).toBe('cnn.us')
   })
 })
+
+describe('downloads', () => {
+  it('downloads a file, and resumes a partial one with a range request', async () => {
+    const http = await import('node:http')
+    const fs = await import('node:fs')
+    const os = await import('node:os')
+    const path = await import('node:path')
+    const { Downloads } = await import('./downloads')
+    const body = Buffer.alloc(300_000, 7)
+    const ranges: string[] = []
+    const srv = http.createServer((req, res) => {
+      const m = /bytes=(\d+)-/.exec(req.headers.range ?? '')
+      ranges.push(req.headers.range ?? '')
+      const from = m ? +m[1] : 0
+      res.writeHead(m ? 206 : 200, { 'content-length': body.length - from })
+      res.end(body.subarray(from))
+    })
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
+    const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}/film.mp4`
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-'))
+    let last: { state: string; file: string }[] = []
+    const dl = new Downloads(
+      () => dir,
+      (l) => (last = l),
+      path.join(dir, 'list.json')
+    )
+    // a partial file from an earlier session
+    fs.writeFileSync(path.join(dir, 'Film.mp4.part'), body.subarray(0, 100_000))
+    expect(dl.add('http://x/live.m3u8', 'x').error).toMatch(/HLS/)
+    // reuse the .part name: add() picks "Film.mp4" since it does not exist yet
+    dl.add(url, 'Film')
+    for (let i = 0; i < 100 && last[0]?.state !== 'done'; i++)
+      await new Promise((r) => setTimeout(r, 30))
+    expect(last[0].state).toBe('done')
+    expect(ranges.at(-1)).toBe('bytes=100000-')
+    expect(fs.readFileSync(last[0].file).equals(body)).toBe(true)
+    srv.close()
+  })
+
+  it('reads a gzipped guide file from disk', async () => {
+    const fs = await import('node:fs')
+    const os = await import('node:os')
+    const path = await import('node:path')
+    const zlib = await import('node:zlib')
+    const { loadGuide } = await import('./epg')
+    const now = new Date()
+    const t = (d: Date): string => d.toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000'
+    const xml = `<tv><programme start="${t(new Date(+now - 1800e3))}" stop="${t(new Date(+now + 1800e3))}" channel="a"><title>Now on</title></programme></tv>`
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'epg-')), 'g.xml.gz')
+    fs.writeFileSync(f, zlib.gzipSync(xml))
+    const g = await loadGuide(f)
+    expect(g.byId.get('a')?.[0].title).toBe('Now on')
+  })
+})

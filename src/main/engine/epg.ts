@@ -1,4 +1,6 @@
 import type { PEpg } from '../../shared/types'
+import fs from 'node:fs/promises'
+import zlib from 'node:zlib'
 import { httpGet } from './http'
 
 /** An XMLTV guide held in memory: programmes per channel id, sorted by start. */
@@ -70,9 +72,13 @@ export function parseXmltv(xml: string, now = Date.now()): Guide {
 export function loadGuide(url: string, fresh = false): Promise<Guide> {
   const g = guides.get(url)
   if (g && !fresh) return g
-  const p = httpGet(url, { timeout: 180, size: 400_000_000, ranged: false }).then((r) =>
-    parseXmltv(r.body.toString('utf8'))
-  )
+  // a web address, or a guide file on this PC (.xml or .xml.gz)
+  const read = /^https?:\/\//i.test(url)
+    ? httpGet(url, { timeout: 180, size: 400_000_000, ranged: false }).then((r) => r.body)
+    : fs
+        .readFile(url.replace(/^file:\/\//, ''))
+        .then((b) => (b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b))
+  const p = read.then((b) => parseXmltv(b.toString('utf8')))
   guides.set(url, p)
   p.catch(() => guides.delete(url))
   setTimeout(() => guides.get(url) === p && guides.delete(url), 6 * 3600_000)

@@ -11,8 +11,9 @@ import { exportStreams, buildPlaylist } from './engine/playlist'
 import { stalkerCategoryCounts, stalkerInfo } from './engine/stalker'
 import { xtreamInfo } from './engine/xtream'
 import { startLocalServer, localBase } from './localServer'
-import { epg, loadLibrary, seriesInfo } from './engine/player'
+import { epg, loadLibrary, seriesInfo, vodInfo } from './engine/player'
 import { guideFor, type GuideQuery } from './engine/epg'
+import { Downloads } from './engine/downloads'
 import { findPlayers, openExternal as openInPlayer, type ExtApp } from './engine/external'
 import { freshLink } from './engine/stalker'
 
@@ -209,6 +210,37 @@ function registerIpc(): void {
     'player:epg',
     (_e, a: { source: string; kind: 'm3u' | 'xtream' | 'stalker'; ref: string }) =>
       epg(a.source, a.kind, a.ref)
+  )
+  // downloads
+  const downloads = new Downloads(
+    () => join(app.getPath('downloads'), 'IPTV Player'),
+    (list) => send('dl:progress', list),
+    join(app.getPath('userData'), 'downloads.json')
+  )
+  ipcMain.handle('dl:list', () => downloads.all())
+  ipcMain.handle('dl:add', (_e, a: { url: string; name: string }) => downloads.add(a.url, a.name))
+  ipcMain.handle('dl:pause', (_e, id: string) => downloads.pause(id))
+  ipcMain.handle('dl:resume', (_e, id: string) => downloads.resume(id))
+  ipcMain.handle('dl:remove', (_e, a: { id: string; file: boolean }) =>
+    downloads.remove(a.id, a.file)
+  )
+  ipcMain.handle('dl:show', (_e, file: string) => shell.showItemInFolder(file))
+  ipcMain.handle('dl:folder', async () => {
+    const dir = join(app.getPath('downloads'), 'IPTV Player')
+    await fs.mkdir(dir, { recursive: true })
+    return shell.openPath(dir)
+  })
+  ipcMain.handle('dl:open', (_e, file: string) => shell.openPath(file))
+  ipcMain.handle('player:pickXmltv', async () => {
+    const r = await dialog.showOpenDialog(win!, {
+      title: 'Choose a programme guide (XMLTV)',
+      filters: [{ name: 'XMLTV guide', extensions: ['xml', 'gz'] }],
+      properties: ['openFile']
+    })
+    return r.canceled ? '' : r.filePaths[0]
+  })
+  ipcMain.handle('player:vodInfo', (_e, a: { source: string; id: string }) =>
+    vodInfo(a.source, a.id)
   )
   ipcMain.handle('player:guide', (_e, q: GuideQuery) => guideFor(q))
   ipcMain.handle('player:externals', () => findPlayers())

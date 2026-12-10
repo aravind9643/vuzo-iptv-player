@@ -256,3 +256,40 @@ export async function epg(source: string, kind: PLibrary['kind'], ref: string): 
 }
 
 export type { PSection }
+
+/** What an Xtream server knows about one film. */
+export async function vodInfo(
+  source: string,
+  id: string
+): Promise<import('../../shared/types').PDetails> {
+  const d = detect(source.trim().split(/\s+/)[0])
+  const { base, user, pw } = xtreamParts(d.url, d.user, d.pass)
+  try {
+    const r = (await xtreamApi(base, user, pw, `get_vod_info&vod_id=${encodeURIComponent(id)}`, 20))
+      .data as Obj
+    const i = (r?.info ?? {}) as Obj
+    const bd = Array.isArray(i.backdrop_path)
+      ? s((i.backdrop_path as unknown[])[0])
+      : s(i.backdrop_path)
+    return {
+      title: s(i.name ?? (r?.movie_data as Obj)?.name),
+      plot: s(i.plot ?? i.description) || undefined,
+      year: s(i.releasedate ?? i.release_date).slice(0, 4) || undefined,
+      rating: s(i.rating) || undefined,
+      genre: s(i.genre) || undefined,
+      duration: s(i.duration) || undefined,
+      director: s(i.director) || undefined,
+      cast: s(i.cast ?? i.actors)
+        .split(/,\s*/)
+        .filter(Boolean)
+        .slice(0, 12)
+        .map((name) => ({ name })),
+      poster: s(i.movie_image ?? i.cover_big) || undefined,
+      backdrop: bd || undefined,
+      trailer: s(i.youtube_trailer) || undefined,
+      source: 'server'
+    }
+  } catch (e) {
+    return { error: (e as Error).message }
+  }
+}

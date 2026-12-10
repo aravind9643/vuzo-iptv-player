@@ -185,3 +185,35 @@ export interface PEpg {
   end: number
   desc?: string
 }
+
+/* ---------- downloads ---------- */
+export interface Download {
+  id: string
+  name: string
+  url: string
+  file: string
+  got: number
+  size: number
+  state: 'queued' | 'running' | 'paused' | 'done' | 'error'
+  error?: string
+  speed: number
+  at: number
+}
+
+/** Details for a film or series (from the server or TMDB). */
+export interface PDetails {
+  error?: string
+  title?: string
+  plot?: string
+  year?: string
+  rating?: string
+  genre?: string
+  duration?: string
+  director?: string
+  cast?: { name: string; role?: string; photo?: string }[]
+  poster?: string
+  backdrop?: string
+  /** YouTube video id */
+  trailer?: string
+  source?: 'server' | 'tmdb'
+}

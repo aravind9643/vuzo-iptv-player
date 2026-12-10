@@ -4,7 +4,7 @@ import zlib from 'node:zlib'
 export const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) VLC/3.0.20 LibVLC/3.0.20'
 
 // Many IPTV servers use self-signed certificates.
-const agent = new Agent({ connect: { rejectUnauthorized: false }, keepAliveTimeout: 10_000 })
+export const agent = new Agent({ connect: { rejectUnauthorized: false }, keepAliveTimeout: 10_000 })
 
 export class HttpError extends Error {
   constructor(

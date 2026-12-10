@@ -36,7 +36,8 @@ export function Guide({ items }: { items: PItem[] }): React.JSX.Element {
     return () => clearInterval(t)
   }, [])
   useEffect(() => {
-    const el = ref.current!
+    const el = ref.current
+    if (!el) return
     const ro = new ResizeObserver(() => setView((v) => ({ ...v, h: el.clientHeight })))
     ro.observe(el)
     el.scrollLeft = ((Date.now() - from) / 60000) * PX - 120 // start just before now

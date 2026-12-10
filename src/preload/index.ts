@@ -2,10 +2,12 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AccountInfo,
   Detected,
+  Download,
   HistoryMeta,
   LinkResult,
   PlaylistRequest,
   PlaylistResult,
+  PDetails,
   PEpg,
   PLibrary,
   PSeries,
@@ -103,11 +105,26 @@ const api = {
       to: number
     }): Promise<{ error?: string; rows: PEpg[][]; total: number }> =>
       ipcRenderer.invoke('player:guide', q),
+    vodInfo: (source: string, id: string): Promise<PDetails> =>
+      ipcRenderer.invoke('player:vodInfo', { source, id }),
+    pickXmltv: (): Promise<string> => ipcRenderer.invoke('player:pickXmltv'),
     externals: (): Promise<('vlc' | 'mpv')[]> => ipcRenderer.invoke('player:externals'),
     external: (app: 'vlc' | 'mpv', url: string, title: string): Promise<{ error?: string }> =>
       ipcRenderer.invoke('player:external', { app, url, title }),
     link: (source: string, cmd: string): Promise<{ url?: string; error?: string }> =>
       ipcRenderer.invoke('player:link', { source, cmd })
+  },
+  downloads: {
+    list: (): Promise<Download[]> => ipcRenderer.invoke('dl:list'),
+    add: (url: string, name: string): Promise<{ error?: string; id?: string }> =>
+      ipcRenderer.invoke('dl:add', { url, name }),
+    pause: (id: string) => ipcRenderer.invoke('dl:pause', id),
+    resume: (id: string) => ipcRenderer.invoke('dl:resume', id),
+    remove: (id: string, file: boolean) => ipcRenderer.invoke('dl:remove', { id, file }),
+    show: (file: string) => ipcRenderer.invoke('dl:show', file),
+    open: (file: string) => ipcRenderer.invoke('dl:open', file),
+    folder: () => ipcRenderer.invoke('dl:folder'),
+    onProgress: (cb: (list: Download[]) => void): Off => on('dl:progress', cb)
   },
   openExternal: (url: string) => ipcRenderer.invoke('open:external', url),
   history: {

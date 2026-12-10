@@ -7,6 +7,7 @@ import { BatchView } from './components/BatchView'
 import { Composer, StatusLine } from './components/Composer'
 import { CopyDialog, PlaylistDialog } from './components/Dialogs'
 import { HistoryView } from './components/HistoryView'
+import { PlayerView } from './components/PlayerView'
 import { Sidebar, TitleBar, Toasts } from './components/Shell'
 import { StreamDialog, StreamsView } from './components/StreamsView'
 
@@ -44,8 +45,9 @@ export default function App(): React.JSX.Element {
       } else if (e.key === 'Escape' && getState().status?.stop && !getState().dialog)
         getState().status!.stop!()
       else if (!typing && !e.ctrlKey && !e.metaKey && !getState().dialog) {
-        if (e.key === 'c') setState({ view: 'check' })
+        if (e.key === 'c' && getState().view !== 'player') setState({ view: 'check' })
         if (e.key === 'h') setState({ view: 'history' })
+        if (e.key === 'w' && getState().view !== 'player') setState({ view: 'player' })
         if (e.key === '/') {
           e.preventDefault()
           document.getElementById('gq')?.focus()
@@ -61,7 +63,13 @@ export default function App(): React.JSX.Element {
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
-        <main className="relative min-w-0 flex-1 overflow-auto">
+        <main
+          className={
+            view === 'player'
+              ? 'relative min-w-0 flex-1 overflow-hidden'
+              : 'relative min-w-0 flex-1 overflow-auto'
+          }
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={view}
@@ -70,7 +78,13 @@ export default function App(): React.JSX.Element {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             >
-              {view === 'check' ? <CheckPage /> : <HistoryView />}
+              {view === 'check' ? (
+                <CheckPage />
+              ) : view === 'player' ? (
+                <PlayerView />
+              ) : (
+                <HistoryView />
+              )}
             </motion.div>
           </AnimatePresence>
         </main>

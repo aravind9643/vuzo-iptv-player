@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import {
   CheckCircle2,
   History,
+  Tv,
   Info,
   Minus,
   Moon,
@@ -86,6 +87,7 @@ export function TitleBar(): React.JSX.Element {
 
 const NAV = [
   { v: 'check' as const, icon: Zap, label: 'Check' },
+  { v: 'player' as const, icon: Tv, label: 'Watch' },
   { v: 'history' as const, icon: History, label: 'History' }
 ]
 
@@ -97,7 +99,7 @@ export function Sidebar(): React.JSX.Element {
         <button
           key={v}
           onClick={() => setState({ view: v })}
-          title={`${label} (${v === 'check' ? 'C' : 'H'})`}
+          title={`${label} (${v[0].toUpperCase()})`}
           className={clsx(
             'group relative flex h-[58px] w-[60px] flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-medium transition-colors',
             view === v ? 'text-[var(--text)]' : 'text-faint hover:text-muted'

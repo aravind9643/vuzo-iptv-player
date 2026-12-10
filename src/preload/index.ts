@@ -6,6 +6,9 @@ import type {
   LinkResult,
   PlaylistRequest,
   PlaylistResult,
+  PEpg,
+  PLibrary,
+  PSeries,
   StreamJobStart,
   StreamOptions,
   StreamRow
@@ -86,6 +89,16 @@ const api = {
   },
   saveFile: (name: string, text: string): Promise<{ saved?: string; error?: string }> =>
     ipcRenderer.invoke('file:save', { name, text }),
+  player: {
+    load: (source: string, fmt?: 'ts' | 'm3u8'): Promise<PLibrary> =>
+      ipcRenderer.invoke('player:load', { source, fmt }),
+    series: (source: string, id: string): Promise<PSeries> =>
+      ipcRenderer.invoke('player:series', { source, id }),
+    epg: (source: string, kind: PLibrary['kind'], ref: string): Promise<PEpg[]> =>
+      ipcRenderer.invoke('player:epg', { source, kind, ref }),
+    link: (source: string, cmd: string): Promise<{ url?: string; error?: string }> =>
+      ipcRenderer.invoke('player:link', { source, cmd })
+  },
   openExternal: (url: string) => ipcRenderer.invoke('open:external', url),
   history: {
     list: (): Promise<HistoryMeta[]> => ipcRenderer.invoke('history:list'),

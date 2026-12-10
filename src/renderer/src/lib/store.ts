@@ -8,7 +8,7 @@ import type {
 } from '../../../shared/types'
 
 /* A tiny store: components subscribe to the slice they read, so live updates only redraw what changed. */
-function createStore<T extends object>(init: T) {
+export function createStore<T extends object>(init: T) {
   let state = init
   const subs = new Set<() => void>()
   const get = (): T => state
@@ -72,7 +72,7 @@ export interface Toast {
 
 export const store = createStore({
   theme: (localStorage.getItem('theme') as 'dark' | 'light') || 'dark',
-  view: 'check' as 'check' | 'history',
+  view: 'check' as 'check' | 'player' | 'history',
   text: '',
   detected: { kind: '', links: [] as Detected[] },
   mode: '' as Mode,

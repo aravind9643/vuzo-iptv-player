@@ -1,8 +1,9 @@
 import { motion } from 'motion/react'
-import { Copy, ListMusic, PlayCircle, ShieldCheck, ShieldX } from 'lucide-react'
+import { Copy, ListMusic, PlayCircle, Tv, ShieldCheck, ShieldX } from 'lucide-react'
 import clsx from 'clsx'
 import { clean, dateOnly, daysOf, junk, num, sval, why } from '../lib/format'
 import { testXtreamStreams } from '../lib/actions'
+import { openSource } from '../lib/player'
 import { setState, useStore } from '../lib/store'
 import { SavedBanner } from './BatchView'
 import { CategoryPanel } from './Categories'
@@ -71,8 +72,12 @@ export function AccountView(): React.JSX.Element | null {
               Copy…
             </Button>
             {x.ok && (
+              <Button variant="primary" icon={<Tv size={15} />} onClick={() => openSource(x.line)}>
+                Watch
+              </Button>
+            )}
+            {x.ok && (
               <Button
-                variant="primary"
                 icon={<ListMusic size={15} />}
                 onClick={() => setState({ dialog: { type: 'playlist', acct: x } })}
               >

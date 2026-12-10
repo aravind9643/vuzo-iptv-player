@@ -72,7 +72,7 @@ export interface Toast {
 
 export const store = createStore({
   theme: (localStorage.getItem('theme') as 'dark' | 'light') || 'dark',
-  view: 'check' as 'check' | 'player' | 'history',
+  view: 'player' as 'check' | 'player' | 'history',
   text: '',
   detected: { kind: '', links: [] as Detected[] },
   mode: '' as Mode,

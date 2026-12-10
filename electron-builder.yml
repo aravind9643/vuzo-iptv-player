@@ -1,5 +1,5 @@
-appId: com.electron.app
-productName: iptv-checker-desktop
+appId: com.aravind.iptvplayer
+productName: IPTV Player
 directories:
   buildResources: build
 files:

@@ -177,6 +177,10 @@ export function step(d: 1 | -1): void {
   if (next && next.id !== s.playing.item.id) void play(next, s.playing.section)
 }
 
+/** Reopen the last source on start, like a TV that remembers its input. */
+const last = player.get().sources[0]
+if (last && localStorage.getItem('player.resume') !== '0') void openSource(last.source)
+
 /** Jump to a channel by its number. */
 export function zap(n: number): void {
   const s = player.get()

@@ -1,6 +1,15 @@
-# IPTV Checker (desktop)
+# IPTV Player
 
-A desktop app for checking IPTV links, built with Electron, React, TypeScript, Tailwind and Motion.
+A desktop IPTV player with a built-in link checker, made with Electron, React, TypeScript, Tailwind and Motion.
+
+- **Watch**: open an M3U playlist, an Xtream account or a Stalker portal and browse Live TV, Movies and Series by category.
+  - Search, favourites and recently watched.
+  - Series episodes and an EPG now/next panel.
+  - Plays HLS, MPEG-TS and video files, switching engine automatically if one fails.
+  - Keyboard control, channel numbers, resume, picture-in-picture and full screen.
+  - Reopens your last source on start.
+
+The **Check** section tests links:
 
 - **M3U playlists**: probes every stream (TS, HLS, DASH) and reports status, response time, resolution, bitrate and codecs. Export the working streams as `.m3u`, or the full results as CSV.
 - **Xtream accounts**: shows status, expiry, connections, channel/movie/series counts and categories. Can also test the account's live streams.

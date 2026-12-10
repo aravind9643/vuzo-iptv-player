@@ -25,9 +25,9 @@ export function TitleBar(): React.JSX.Element {
     <div className="drag relative z-20 flex h-11 flex-none items-center gap-3 border-b border-line pl-4">
       <div className="flex items-center gap-2.5">
         <div className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-br from-brand-1 to-brand-2 shadow-[0_4px_14px_-4px_var(--glow)]">
-          <Zap size={13} className="text-white" fill="white" />
+          <Tv size={13} className="text-white" />
         </div>
-        <span className="text-[13px] font-semibold tracking-tight">IPTV Checker</span>
+        <span className="text-[13px] font-semibold tracking-tight">IPTV Player</span>
         <span className="rounded-md bg-panel2 px-1.5 py-0.5 text-[10.5px] font-medium text-muted">
           desktop
         </span>
@@ -86,8 +86,8 @@ export function TitleBar(): React.JSX.Element {
 }
 
 const NAV = [
-  { v: 'check' as const, icon: Zap, label: 'Check' },
   { v: 'player' as const, icon: Tv, label: 'Watch' },
+  { v: 'check' as const, icon: Zap, label: 'Check' },
   { v: 'history' as const, icon: History, label: 'History' }
 ]
 

@@ -202,3 +202,24 @@ describe('probe (against a local test server)', () => {
     expect((await probe('http://nonexistent.invalid/x.ts', 5)).status).toBe('dead')
   })
 })
+
+describe('player library', () => {
+  it('splits an M3U into live, movies and series with groups', async () => {
+    const { loadLibrary } = await import('./player')
+    const text = [
+      '#EXTM3U',
+      '#EXTINF:-1 tvg-logo="l.png" group-title="News",CNN',
+      'http://h/live/u/p/1.ts',
+      '#EXTINF:-1 group-title="Films",Heat',
+      'http://h/movie/u/p/2.mp4',
+      '#EXTINF:-1 group-title="Shows",Ep 1',
+      'http://h/series/u/p/3.mkv'
+    ].join('\n')
+    const lib = await loadLibrary(text)
+    expect(lib.error).toBeUndefined()
+    expect(lib.kind).toBe('m3u')
+    expect(lib.sections.live?.items[0]).toMatchObject({ name: 'CNN', group: 'News', logo: 'l.png' })
+    expect(lib.sections.movies?.groups).toEqual(['Films'])
+    expect(lib.sections.series?.items).toHaveLength(1)
+  })
+})

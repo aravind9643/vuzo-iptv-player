@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session as eSession, shell } from 'electron'
 import { join } from 'path'
 import fs from 'node:fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -11,6 +11,8 @@ import { exportStreams, buildPlaylist } from './engine/playlist'
 import { stalkerCategoryCounts, stalkerInfo } from './engine/stalker'
 import { xtreamInfo } from './engine/xtream'
 import { startLocalServer, localBase } from './localServer'
+import { epg, loadLibrary, seriesInfo } from './engine/player'
+import { freshLink } from './engine/stalker'
 
 let win: BrowserWindow | null = null
 const history = new History(join(app.getPath('userData'), 'history'))
@@ -194,6 +196,27 @@ function registerIpc(): void {
   ipcMain.handle('file:save', (_e, a: { name: string; text: string }) => saveFile(a.name, a.text))
   ipcMain.handle('open:external', (_e, url: string) => shell.openExternal(url))
 
+  // player
+  ipcMain.handle('player:load', (_e, a: { source: string; fmt?: 'ts' | 'm3u8' }) =>
+    loadLibrary(a.source, a.fmt)
+  )
+  ipcMain.handle('player:series', (_e, a: { source: string; id: string }) =>
+    seriesInfo(a.source, a.id)
+  )
+  ipcMain.handle(
+    'player:epg',
+    (_e, a: { source: string; kind: 'm3u' | 'xtream' | 'stalker'; ref: string }) =>
+      epg(a.source, a.kind, a.ref)
+  )
+  ipcMain.handle('player:link', async (_e, a: { source: string; cmd: string }) => {
+    const d = detect(a.source)
+    try {
+      return { url: await freshLink(d.url, d.mac!, a.cmd) }
+    } catch (e) {
+      return { error: `The portal gave no link for this channel (${(e as Error).message})` }
+    }
+  })
+
   // history
   ipcMain.handle('history:list', () => history.list())
   ipcMain.handle('history:delete', (_e, id?: string) => history.remove(id))
@@ -236,6 +259,7 @@ app.whenReady().then(async () => {
   electronApp.setAppUserModelId('com.aravind.iptvchecker')
   app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
   await startLocalServer()
+  allowStreams()
   registerIpc()
   createWindow()
   app.on('activate', () => {
@@ -246,3 +270,36 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
+
+/**
+ * Let the player in the window read IPTV streams: IPTV servers send no CORS headers and often refuse browser
+ * user agents, so media requests from the window go out like a media player's and come back readable.
+ */
+function allowStreams(): void {
+  const ses = eSession.defaultSession
+  const remote = { urls: ['http://*/*', 'https://*/*'] }
+  // the dev server that serves the UI itself is left alone
+  const own = (url: string): boolean =>
+    !!process.env['ELECTRON_RENDERER_URL'] && url.startsWith(process.env['ELECTRON_RENDERER_URL'])
+  ses.webRequest.onBeforeSendHeaders(remote, (d, cb) => {
+    if (own(d.url)) return cb({ requestHeaders: d.requestHeaders })
+    const h = { ...d.requestHeaders }
+    delete h.Origin
+    delete h.Referer
+    delete h['Sec-Fetch-Mode']
+    delete h['Sec-Fetch-Site']
+    delete h['Sec-Fetch-Dest']
+    h['User-Agent'] = 'VLC/3.0.20 LibVLC/3.0.20'
+    cb({ requestHeaders: h })
+  })
+  ses.webRequest.onHeadersReceived(remote, (d, cb) => {
+    if (own(d.url)) return cb({ responseHeaders: d.responseHeaders })
+    const h: Record<string, string[]> = {}
+    for (const [k, v] of Object.entries(d.responseHeaders ?? {}))
+      if (!/^access-control-/i.test(k)) h[k] = v
+    h['Access-Control-Allow-Origin'] = ['*']
+    h['Access-Control-Allow-Headers'] = ['*']
+    h['Access-Control-Expose-Headers'] = ['*']
+    cb({ responseHeaders: h })
+  })
+}

@@ -1,5 +1,14 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, Copy, LayoutGrid, ListMusic, Rows3, Search, ExternalLink } from 'lucide-react'
+import {
+  ChevronDown,
+  Copy,
+  LayoutGrid,
+  ListMusic,
+  Rows3,
+  Search,
+  ExternalLink,
+  Tv
+} from 'lucide-react'
 import clsx from 'clsx'
 import { useMemo, useState } from 'react'
 import type { Detected, LinkResult } from '../../../shared/types'
@@ -18,6 +27,7 @@ import {
   why
 } from '../lib/format'
 import { checkAgain, setText } from '../lib/actions'
+import { openSource } from '../lib/player'
 import { setState, useStore, type SortKey } from '../lib/store'
 import { CategoryPanel } from './Categories'
 import { Button, CountUp, DaysPill, Dot, Pill, Seg, spring, useDebounced } from './ui'
@@ -342,6 +352,16 @@ function Actions({ x }: { x: LinkResult }): React.JSX.Element {
           onClick={() => setState({ dialog: { type: 'playlist', acct: x } })}
         >
           Playlist
+        </Button>
+      )}
+      {x.ok && (
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Tv size={13} />}
+          onClick={() => openSource(x.line)}
+        >
+          Watch
         </Button>
       )}
       <Button

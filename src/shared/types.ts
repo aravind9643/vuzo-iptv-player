@@ -126,3 +126,54 @@ export interface PlaylistResult {
   filename?: string
   note?: string
 }
+
+/* ---------- player ---------- */
+export type PSection = 'live' | 'movies' | 'series'
+export interface PItem {
+  /** unique within the library */
+  id: string
+  name: string
+  logo: string
+  group: string
+  /** playable URL (empty for a series: open its episodes) */
+  url: string
+  /** Xtream stream / series id or Stalker channel id, for EPG and episodes */
+  ref?: string
+  /** Stalker command, resolved to a fresh link when played */
+  cmd?: string
+  num?: number
+  rating?: string
+  year?: string
+}
+export interface PLibrary {
+  error?: string
+  /** stable key for favourites and history */
+  key: string
+  kind: 'm3u' | 'xtream' | 'stalker'
+  title: string
+  sections: Partial<Record<PSection, { groups: string[]; items: PItem[] }>>
+  note?: string
+}
+export interface PEpisode {
+  id: string
+  season: string
+  num: number
+  title: string
+  url: string
+  plot?: string
+  duration?: string
+  image?: string
+}
+export interface PSeries {
+  error?: string
+  plot?: string
+  cover?: string
+  seasons: string[]
+  episodes: PEpisode[]
+}
+export interface PEpg {
+  title: string
+  start: number
+  end: number
+  desc?: string
+}

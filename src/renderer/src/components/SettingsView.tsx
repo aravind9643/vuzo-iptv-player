@@ -102,6 +102,7 @@ export function SettingsView(): React.JSX.Element {
     } else toast(r?.status === 401 ? 'TMDB refused this key' : 'Could not reach TMDB', 'bad')
   }
 
+  const savedKey = useSettings((x) => x.tmdbKey)
   return (
     <div className="mx-auto max-w-[860px] space-y-4 px-8 py-8">
       <h1 className="grad-text text-[28px] font-semibold tracking-tight">Settings</h1>
@@ -292,8 +293,8 @@ export function SettingsView(): React.JSX.Element {
             placeholder="API key"
             className="field h-9 w-full max-w-[300px] px-3 text-[13px]"
           />
-          <Button size="sm" variant="primary" icon={<KeyRound size={13} />} onClick={testKey}>
-            {key.trim() ? 'Test and save' : 'Remove'}
+          <Button size="sm" variant="primary" icon={<KeyRound size={13} />} onClick={testKey} disabled={!key.trim() && !savedKey}>
+            {key.trim() ? 'Test and save' : savedKey ? 'Remove' : 'Save'}
           </Button>
         </Row>
       </Section>

@@ -137,7 +137,7 @@ textarea,
   background: var(--panel-2);
 }
 .grad-text {
-  background: linear-gradient(90deg, #a99bff, #6ea8ff 55%, #5ee1f2);
+  background: linear-gradient(90deg, var(--text), var(--accent));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

@@ -144,6 +144,10 @@ export interface PItem {
   num?: number
   rating?: string
   year?: string
+  /** guide channel id (tvg-id / epg_channel_id) */
+  epg?: string
+  /** days of catch-up the server keeps (Xtream tv_archive) */
+  archive?: number
 }
 export interface PLibrary {
   error?: string
@@ -153,6 +157,10 @@ export interface PLibrary {
   title: string
   sections: Partial<Record<PSection, { groups: string[]; items: PItem[] }>>
   note?: string
+  /** XMLTV guide URL, if the source has one */
+  epgUrl?: string
+  /** Xtream catch-up URL builder pieces */
+  timeshift?: string
 }
 export interface PEpisode {
   id: string

@@ -154,7 +154,9 @@ export function VideoPlayer({
   logo,
   onPrev,
   onNext,
-  children
+  children,
+  onProgress,
+  extra
 }: {
   url: string
   title: string
@@ -165,8 +167,16 @@ export function VideoPlayer({
   onNext?: () => void
   /** overlay shown under the title (e.g. EPG) */
   children?: React.ReactNode
+  /** called every few seconds with position and duration (films, episodes) */
+  onProgress?: (pos: number, dur: number) => void
+  /** extra buttons in the control bar */
+  extra?: React.ReactNode
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
+  const progress = useRef(onProgress)
+  useEffect(() => {
+    progress.current = onProgress
+  })
   const video = useRef<HTMLVideoElement>(null)
   const handle = useRef<Handle | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -257,6 +267,7 @@ export function VideoPlayer({
       }
     }
     const t = setInterval(() => {
+      if (v.currentTime > 30) progress.current?.(v.currentTime, v.duration)
       if (v.currentTime > 30) {
         if (v.duration - v.currentTime < 60) localStorage.removeItem(key)
         else localStorage.setItem(key, String(Math.floor(v.currentTime)))
@@ -683,6 +694,7 @@ export function VideoPlayer({
               {fit === 'contain' ? 'FIT' : fit === 'cover' ? 'FILL' : '16:9'}
             </span>
           </Ctl>
+          {extra}
           <Ctl title="Stream info (I)" onClick={() => setStats(!stats)}>
             <Info size={18} />
           </Ctl>

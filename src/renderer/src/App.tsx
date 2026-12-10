@@ -8,6 +8,7 @@ import { Composer, StatusLine } from './components/Composer'
 import { CopyDialog, PlaylistDialog } from './components/Dialogs'
 import { HistoryView } from './components/HistoryView'
 import { PlayerView } from './components/PlayerView'
+import { Palette } from './components/Palette'
 import { Sidebar, TitleBar, Toasts } from './components/Shell'
 import { StreamDialog, StreamsView } from './components/StreamsView'
 
@@ -92,6 +93,7 @@ export default function App(): React.JSX.Element {
       <CopyDialog />
       <PlaylistDialog />
       <StreamDialog />
+      <Palette />
       <Toasts />
     </div>
   )

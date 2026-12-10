@@ -1,4 +1,4 @@
-import type { PEpisode, PItem, PLibrary, PSection, PSeries } from '../../../shared/types'
+import type { PEpg, PEpisode, PItem, PLibrary, PSection, PSeries } from '../../../shared/types'
 import { createStore, setState, toast } from './store'
 
 export interface Playing {
@@ -7,6 +7,16 @@ export interface Playing {
   url: string
   section: PSection
   episode?: PEpisode
+  /** a past programme replayed from the archive */
+  catchup?: PEpg
+}
+export interface Progress {
+  id: string
+  section: PSection
+  episode?: PEpisode
+  pos: number
+  dur: number
+  at: number
 }
 interface Saved {
   source: string
@@ -37,14 +47,24 @@ export const player = createStore({
   fmt: (localStorage.getItem('player.fmt') as 'ts' | 'm3u8') || 'ts',
   sources: load<Saved[]>('player.sources', []),
   favs: [] as string[],
-  recent: [] as string[]
+  recent: [] as string[],
+  /** films and episodes part-watched, newest first */
+  progress: [] as Progress[],
+  /** browse the list, or the programme guide */
+  mode: 'browse' as 'browse' | 'guide',
+  /** movies and series as posters or a list */
+  layout: (localStorage.getItem('player.layout') as 'grid' | 'list') || 'grid',
+  palette: false,
+  externals: [] as ('vlc' | 'mpv')[]
 })
+void window.api.player.externals().then((externals) => player.set({ externals }))
 export const usePlayer = player.use
 export const FAV = '\u0001fav'
 export const RECENT = '\u0001recent'
 
 const favKey = (lib: PLibrary): string => `player.fav.${lib.key}`
 const recentKey = (lib: PLibrary): string => `player.recent.${lib.key}`
+const progKey = (lib: PLibrary): string => `player.progress.${lib.key}`
 
 /** Open a source (M3U link or text, Xtream line, Stalker "portal MAC") in the player. */
 export async function openSource(source: string, autoplay?: boolean): Promise<void> {
@@ -187,4 +207,74 @@ export function zap(n: number): void {
   const live = s.lib?.sections.live?.items ?? []
   const it = live.find((x) => x.num === n) ?? live[n - 1]
   if (it) void play(it, 'live')
+}
+
+/** Remember how far a film or episode got, for "Continue watching". */
+export function saveProgress(pos: number, dur: number): void {
+  const { lib, playing, progress } = player.get()
+  if (!lib || !playing || playing.section === 'live' || !isFinite(dur) || dur < 120) return
+  const id = playing.episode ? `${playing.item.id}:${playing.episode.id}` : playing.item.id
+  const rest = progress.filter(
+    (p) => p.id !== id && !(playing.episode && p.id.startsWith(`${playing.item.id}:`))
+  )
+  // finished: drop it
+  const next =
+    dur - pos < 90
+      ? rest
+      : [
+          { id, section: playing.section, episode: playing.episode, pos, dur, at: Date.now() },
+          ...rest
+        ].slice(0, 30)
+  save(progKey(lib), next)
+  player.set({ progress: next })
+}
+
+export function resume(p: Progress): void {
+  const { lib } = player.get()
+  const item = lib?.sections[p.section]?.items.find((i) => i.id === p.id.split(':')[0])
+  if (item) void play(item, p.section, p.episode)
+}
+
+/** Replay a past programme from the server's archive (Xtream catch-up). */
+export function playCatchup(item: PItem, prog: PEpg): void {
+  const { lib } = player.get()
+  if (!lib?.timeshift || !item.ref) return
+  const d = new Date(prog.start)
+  const z = (n: number): string => String(n).padStart(2, '0')
+  const start = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}:${z(d.getHours())}-${z(d.getMinutes())}`
+  const mins = Math.max(1, Math.round((prog.end - prog.start) / 60000))
+  player.set({
+    playing: {
+      item,
+      url: `${lib.timeshift}/${mins}/${start}/${item.ref}.ts`,
+      section: 'live',
+      catchup: prog
+    }
+  })
+}
+
+export function setLayout(layout: 'grid' | 'list'): void {
+  localStorage.setItem('player.layout', layout)
+  player.set({ layout })
+}
+
+/** Everything in the library whose name matches, for the command palette. */
+export function searchAll(q: string, limit = 40): { item: PItem; section: PSection }[] {
+  const lib = player.get().lib
+  const t = q.trim().toLowerCase()
+  if (!lib || !t) return []
+  const out: { item: PItem; section: PSection }[] = []
+  for (const section of ['live', 'movies', 'series'] as PSection[])
+    for (const item of lib.sections[section]?.items ?? []) {
+      if (item.name.toLowerCase().includes(t)) out.push({ item, section })
+      if (out.length >= limit * 3) break
+    }
+  // names that start with the query first
+  return out
+    .sort(
+      (a, b) =>
+        Number(!a.item.name.toLowerCase().startsWith(t)) -
+        Number(!b.item.name.toLowerCase().startsWith(t))
+    )
+    .slice(0, limit)
 }

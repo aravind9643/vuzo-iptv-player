@@ -223,3 +223,26 @@ describe('player library', () => {
     expect(lib.sections.series?.items).toHaveLength(1)
   })
 })
+
+describe('xmltv guide', () => {
+  it('parses channels, programmes and time zones', async () => {
+    const { parseXmltv, xmltvTime, norm } = await import('./epg')
+    expect(xmltvTime('20261210180000 +0100')).toBe(Date.UTC(2026, 11, 10, 17, 0, 0))
+    const now = Date.UTC(2026, 11, 10, 17, 30)
+    const g = parseXmltv(
+      `<tv><channel id="cnn.us"><display-name>CNN HD</display-name></channel>
+       <programme start="20261210170000 +0000" stop="20261210180000 +0000" channel="cnn.us"><title lang="en">News &amp; More</title><desc>Live</desc></programme>
+       <programme start="20261201170000 +0000" stop="20261201180000 +0000" channel="cnn.us"><title>Old</title></programme></tv>`,
+      now
+    )
+    expect(g.byId.get('cnn.us')).toEqual([
+      {
+        title: 'News & More',
+        desc: 'Live',
+        start: Date.UTC(2026, 11, 10, 17),
+        end: Date.UTC(2026, 11, 10, 18)
+      }
+    ])
+    expect(g.byName.get(norm('US: CNN (backup)'))).toBe('cnn.us')
+  })
+})

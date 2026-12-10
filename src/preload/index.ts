@@ -96,6 +96,16 @@ const api = {
       ipcRenderer.invoke('player:series', { source, id }),
     epg: (source: string, kind: PLibrary['kind'], ref: string): Promise<PEpg[]> =>
       ipcRenderer.invoke('player:epg', { source, kind, ref }),
+    guide: (q: {
+      url: string
+      channels: [string, string][]
+      from: number
+      to: number
+    }): Promise<{ error?: string; rows: PEpg[][]; total: number }> =>
+      ipcRenderer.invoke('player:guide', q),
+    externals: (): Promise<('vlc' | 'mpv')[]> => ipcRenderer.invoke('player:externals'),
+    external: (app: 'vlc' | 'mpv', url: string, title: string): Promise<{ error?: string }> =>
+      ipcRenderer.invoke('player:external', { app, url, title }),
     link: (source: string, cmd: string): Promise<{ url?: string; error?: string }> =>
       ipcRenderer.invoke('player:link', { source, cmd })
   },

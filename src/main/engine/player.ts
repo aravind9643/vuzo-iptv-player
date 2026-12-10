@@ -38,7 +38,7 @@ export async function loadLibrary(source: string, fmt: 'ts' | 'm3u8' = 'ts'): Pr
 
 async function m3uLibrary(source: string): Promise<PLibrary> {
   const text = await loadText(source.trim())
-  const { entries } = parseM3U(text)
+  const { header, entries } = parseM3U(text)
   if (!entries.length) throw new Error('No channels found in this playlist')
   const live: PItem[] = []
   const movies: PItem[] = []
@@ -66,7 +66,8 @@ async function m3uLibrary(source: string): Promise<PLibrary> {
     key: `m3u:${hash(isUrl ? source.trim() : text.slice(0, 20000))}`,
     kind: 'm3u',
     title: isUrl ? new URL(source.trim()).host : `Pasted playlist (${entries.length})`,
-    sections
+    sections,
+    epgUrl: (header['url-tvg'] || header['x-tvg-url'] || '').split(',')[0].trim() || undefined
   }
 }
 
@@ -111,7 +112,9 @@ async function xtreamLibrary(
     group: lc.get(s(c.category_id)) || 'Other',
     url: `${base}/live/${p}/${s(c.stream_id)}.${fmt}`,
     ref: s(c.stream_id),
-    num: Number(c.num) || undefined
+    num: Number(c.num) || undefined,
+    epg: s(c.epg_channel_id) || undefined,
+    archive: Number(c.tv_archive) === 1 ? Number(c.tv_archive_duration) || 3 : undefined
   }))
   const movies: PItem[] = vs.map((c) => ({
     id: `v${s(c.stream_id)}`,
@@ -140,7 +143,9 @@ async function xtreamLibrary(
     key: `xt:${hash(`${base}|${user}`)}`,
     kind: 'xtream',
     title: `${new URL(base).host} · ${user}`,
-    sections
+    sections,
+    epgUrl: `${base}/xmltv.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pw)}`,
+    timeshift: `${base}/timeshift/${p}`
   }
 }
 

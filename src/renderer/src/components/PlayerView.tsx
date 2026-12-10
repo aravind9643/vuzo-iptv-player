@@ -1,7 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
   ArrowLeft,
+  CalendarDays,
   Clock,
+  LayoutGrid,
+  List,
   Film,
   Heart,
   Library,
@@ -22,6 +25,9 @@ import {
   openSource,
   play,
   player,
+  resume,
+  saveProgress,
+  setLayout,
   setFmt,
   step,
   toggleFav,
@@ -31,6 +37,9 @@ import {
 } from '../lib/player'
 import { Button, Seg, Spinner, spring, useDebounced } from './ui'
 import { VideoPlayer } from './VideoPlayer'
+import { Guide } from './Guide'
+import { programmes, useGuideVersion, want } from '../lib/guide'
+import { toast } from '../lib/store'
 
 const SECTION: Record<PSection, { label: string; icon: typeof Tv }> = {
   live: { label: 'Live TV', icon: Radio },
@@ -53,7 +62,9 @@ function SourcePicker({ loading, error }: { loading: boolean; error: string }): 
   const [text, setText] = useState('')
   return (
     <div className="mx-auto max-w-[860px] px-8 py-10">
-      <h1 className="grad-text text-[30px] font-semibold tracking-tight">What would you like to watch?</h1>
+      <h1 className="grad-text text-[30px] font-semibold tracking-tight">
+        What would you like to watch?
+      </h1>
       <p className="mb-6 text-[13.5px] text-muted">
         Paste an M3U playlist, an Xtream account or a Stalker portal with its MAC. Your last source
         opens automatically next time.
@@ -160,7 +171,6 @@ function Browser(): React.JSX.Element {
   const recent = usePlayer((s) => s.recent)
   const playing = usePlayer((s) => s.playing)
   const series = usePlayer((s) => s.series)
-  const source = usePlayer((s) => s.source)
   const q = useDebounced(q0)
   const sec = lib.sections[section]
   const items = useMemo(
@@ -214,6 +224,74 @@ function Browser(): React.JSX.Element {
       : playing.item.group
     : ''
 
+  const mode = usePlayer((s) => s.mode)
+  const layout = usePlayer((s) => s.layout)
+  const externals = usePlayer((s) => s.externals)
+  const guide = section === 'live' && mode === 'guide'
+  const posters = section !== 'live' && layout === 'grid'
+  const zapping = isLive && !playing?.catchup
+  const screen = (
+    <div className="relative h-full bg-black">
+      {playing?.url ? (
+        <VideoPlayer
+          key={playing.url}
+          url={playing.url}
+          title={playing.catchup?.title || playing.episode?.title || playing.item.name}
+          sub={playing.catchup ? `${playing.item.name} · from the archive` : sub}
+          live={zapping}
+          logo={playing.item.logo}
+          onPrev={
+            zapping || (!playing.episode && playing.section !== 'series')
+              ? () => step(-1)
+              : undefined
+          }
+          onNext={
+            zapping || (!playing.episode && playing.section !== 'series')
+              ? () => step(1)
+              : undefined
+          }
+          onProgress={saveProgress}
+          extra={externals.map((app) => (
+            <button
+              key={app}
+              title={`Open in ${app.toUpperCase()}`}
+              onClick={async () => {
+                const r = await window.api.player.external(app, playing.url, playing.item.name)
+                if (r.error) toast(r.error, 'bad')
+                else toast(`Opened in ${app.toUpperCase()}`, 'ok')
+              }}
+              className="grid h-9 place-items-center rounded-xl px-2 text-[11px] font-bold text-white/90 hover:bg-white/15"
+            >
+              {app.toUpperCase()}
+            </button>
+          ))}
+        >
+          {zapping && (lib.kind !== 'm3u' || lib.epgUrl) ? <NowNext item={playing.item} /> : null}
+        </VideoPlayer>
+      ) : playing ? (
+        <div className="grid h-full place-items-center text-white/60">
+          <Spinner className="h-8 w-8" />
+        </div>
+      ) : (
+        <div className="grid h-full place-items-center">
+          <div className="text-center">
+            <motion.div
+              animate={{ y: [0, -6, 0] }}
+              transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
+              className="mx-auto mb-4 grid h-20 w-20 place-items-center rounded-3xl bg-gradient-to-br from-brand-1/30 to-brand-2/30"
+            >
+              <Tv size={36} className="text-white/80" />
+            </motion.div>
+            <div className="text-[15px] font-medium text-white/85">Pick something to watch</div>
+            <div className="mt-1 text-[12.5px] text-white/45">
+              type a channel number, or press Ctrl+K to search everything
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+
   return (
     <div className="flex h-[calc(100vh-44px)] min-h-0">
       {/* categories */}
@@ -261,6 +339,59 @@ function Browser(): React.JSX.Element {
               )
             })}
         </div>
+        <div className="px-2 pt-2">
+          {section === 'live' ? (
+            <Seg
+              full
+              size="sm"
+              value={mode}
+              onChange={(m) => player.set({ mode: m })}
+              options={[
+                {
+                  v: 'browse',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <List size={13} /> Channels
+                    </span>
+                  )
+                },
+                {
+                  v: 'guide',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarDays size={13} /> TV guide
+                    </span>
+                  )
+                }
+              ]}
+            />
+          ) : (
+            <Seg
+              full
+              size="sm"
+              value={layout}
+              onChange={setLayout}
+              options={[
+                {
+                  v: 'grid',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <LayoutGrid size={13} /> Posters
+                    </span>
+                  )
+                },
+                {
+                  v: 'list',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <List size={13} /> List
+                    </span>
+                  )
+                }
+              ]}
+            />
+          )}
+        </div>
         <div className="px-2 py-2">
           <input
             value={gq}
@@ -306,114 +437,88 @@ function Browser(): React.JSX.Element {
         )}
       </aside>
 
-      {/* items */}
-      <div className="flex w-[330px] flex-none flex-col border-r border-line">
-        <div className="border-b border-line p-2">
-          <div className="field flex h-9 items-center gap-2 px-2.5">
-            <Search size={14} className="text-faint" />
-            <input
-              value={q0}
-              onChange={(e) => player.set({ q: e.target.value })}
-              placeholder={`Search ${SECTION[section].label.toLowerCase()}`}
-              className="w-full bg-transparent text-[12.5px] outline-none"
-            />
-            {q0 && (
-              <button onClick={() => player.set({ q: '' })} className="text-faint hover:text-muted">
-                <X size={13} />
-              </button>
-            )}
-          </div>
-          <div className="mt-1.5 px-1 text-[11px] text-faint">
-            {items.length.toLocaleString()} {items.length === 1 ? 'item' : 'items'}
+      {guide ? (
+        <div className="flex min-w-0 flex-1 flex-col">
+          {playing && <div className="h-[42%] flex-none border-b border-line">{screen}</div>}
+          <div className="min-h-0 flex-1">
+            <Guide items={items} />
           </div>
         </div>
-        <AnimatePresence mode="wait" initial={false}>
-          {series ? (
-            <motion.div
-              key="eps"
-              initial={{ x: 30, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: 30, opacity: 0 }}
-              className="min-h-0 flex-1"
-            >
-              <Episodes />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="list"
-              initial={{ x: -30, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: -30, opacity: 0 }}
-              className="min-h-0 flex-1"
-            >
-              <VirtualList
-                items={items}
-                section={section}
-                playingId={playing?.item.id}
-                favs={favs}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* screen */}
-      <div className="relative min-w-0 flex-1 bg-black">
-        {playing?.url ? (
-          <VideoPlayer
-            key={playing.url}
-            url={playing.url}
-            title={playing.episode?.title || playing.item.name}
-            sub={sub}
-            live={isLive}
-            logo={playing.item.logo}
-            onPrev={
-              isLive || (!playing.episode && playing.section !== 'series')
-                ? () => step(-1)
-                : undefined
-            }
-            onNext={
-              isLive || (!playing.episode && playing.section !== 'series')
-                ? () => step(1)
-                : undefined
-            }
-          >
-            {isLive && playing.item.ref && lib.kind !== 'm3u' && (
-              <NowNext source={source} kind={lib.kind} item={playing.item} />
-            )}
-          </VideoPlayer>
-        ) : playing ? (
-          <div className="grid h-full place-items-center text-white/60">
-            <Spinner className="h-8 w-8" />
-          </div>
-        ) : (
-          <div className="grid h-full place-items-center">
-            <div className="text-center">
-              <motion.div
-                animate={{ y: [0, -6, 0] }}
-                transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
-                className="mx-auto mb-4 grid h-20 w-20 place-items-center rounded-3xl bg-gradient-to-br from-brand-1/30 to-brand-2/30"
+      ) : posters ? (
+        <div className="relative min-w-0 flex-1">
+          {playing && playing.section === section ? (
+            <>
+              {screen}
+              <button
+                onClick={() => player.set({ playing: null })}
+                className="absolute left-4 top-16 z-10 inline-flex items-center gap-1.5 rounded-xl bg-black/55 px-3 py-1.5 text-[12.5px] font-medium text-white backdrop-blur hover:bg-black/75"
               >
-                <Tv size={36} className="text-white/80" />
-              </motion.div>
-              <div className="text-[15px] font-medium text-white/85">Pick something to watch</div>
-              <div className="mt-1 text-[12.5px] text-white/45">or type a channel number</div>
+                <ArrowLeft size={14} /> Back to {SECTION[section].label.toLowerCase()}
+              </button>
+            </>
+          ) : series ? (
+            <div className="mx-auto h-full max-w-[900px]">
+              <Episodes />
             </div>
-          </div>
-        )}
-        <AnimatePresence>
-          {typed && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              className="tnum absolute right-6 top-6 rounded-2xl bg-black/75 px-5 py-2 text-[34px] font-bold text-white backdrop-blur"
-            >
-              {typed}
-            </motion.div>
+          ) : (
+            <PosterGrid
+              items={items}
+              section={section}
+              favs={favs}
+              head={<SearchBox q0={q0} section={section} n={items.length} />}
+            />
           )}
-        </AnimatePresence>
-      </div>
+        </div>
+      ) : (
+        <>
+          <div className="flex w-[330px] flex-none flex-col border-r border-line">
+            <div className="border-b border-line p-2">
+              <SearchBox q0={q0} section={section} n={items.length} />
+            </div>
+            <AnimatePresence mode="wait" initial={false}>
+              {series ? (
+                <motion.div
+                  key="eps"
+                  initial={{ x: 30, opacity: 0 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={{ x: 30, opacity: 0 }}
+                  className="min-h-0 flex-1"
+                >
+                  <Episodes />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="list"
+                  initial={{ x: -30, opacity: 0 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={{ x: -30, opacity: 0 }}
+                  className="min-h-0 flex-1"
+                >
+                  <VirtualList
+                    items={items}
+                    section={section}
+                    playingId={playing?.item.id}
+                    favs={favs}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+          <div className="relative min-w-0 flex-1">{screen}</div>
+        </>
+      )}
+      <AnimatePresence>
+        {typed && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            className="tnum fixed right-8 top-16 z-30 rounded-2xl bg-black/75 px-5 py-2 text-[34px] font-bold text-white backdrop-blur"
+          >
+            {typed}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -665,31 +770,221 @@ function Episodes(): React.JSX.Element {
     </div>
   )
 }
-
-function NowNext({
-  source,
-  kind,
-  item
+function SearchBox({
+  q0,
+  section,
+  n
 }: {
-  source: string
-  kind: 'xtream' | 'stalker'
-  item: PItem
-}): React.JSX.Element | null {
-  const [list, setList] = useState<PEpg[]>([])
+  q0: string
+  section: PSection
+  n: number
+}): React.JSX.Element {
+  return (
+    <div>
+      <div className="field flex h-9 items-center gap-2 px-2.5">
+        <Search size={14} className="text-faint" />
+        <input
+          value={q0}
+          onChange={(e) => player.set({ q: e.target.value })}
+          placeholder={`Search ${SECTION[section].label.toLowerCase()}`}
+          className="w-full bg-transparent text-[12.5px] outline-none"
+        />
+        {q0 && (
+          <button onClick={() => player.set({ q: '' })} className="text-faint hover:text-muted">
+            <X size={13} />
+          </button>
+        )}
+      </div>
+      <div className="mt-1.5 px-1 text-[11px] text-faint">
+        {n.toLocaleString()} {n === 1 ? 'item' : 'items'}
+      </div>
+    </div>
+  )
+}
+
+const CARD_W = 168
+const CARD_H = 300
+/** Films and series as posters; only the rows on screen are drawn. */
+function PosterGrid({
+  items,
+  section,
+  favs,
+  head
+}: {
+  items: PItem[]
+  section: PSection
+  favs: string[]
+  head: React.ReactNode
+}): React.JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState({ w: 900, h: 700, top: 0 })
+  const progress = usePlayer((s) => s.progress)
+  const lib = usePlayer((s) => s.lib)!
+  useEffect(() => {
+    const el = ref.current!
+    const ro = new ResizeObserver(() =>
+      setBox((b) => ({ ...b, w: el.clientWidth, h: el.clientHeight }))
+    )
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const cont = progress.filter((p) => p.section === section)
+  const byId = useMemo(
+    () => new Map((lib.sections[section]?.items ?? []).map((i) => [i.id, i])),
+    [lib, section]
+  )
+  const headH = cont.length ? 300 : 70
+  const cols = Math.max(1, Math.floor((box.w - 40) / CARD_W))
+  const rows = Math.ceil(items.length / cols)
+  const r0 = Math.max(0, Math.floor((box.top - headH) / CARD_H) - 2)
+  const r1 = Math.min(rows, Math.ceil((box.top - headH + box.h) / CARD_H) + 2)
+  return (
+    <div
+      ref={ref}
+      onScroll={(e) => setBox((b) => ({ ...b, top: e.currentTarget.scrollTop }))}
+      className="h-full overflow-auto px-5"
+    >
+      <div
+        className="sticky top-0 z-10 -mx-5 bg-[var(--bg)]/85 px-5 pb-2 pt-3 backdrop-blur"
+        style={{ maxWidth: 'none' }}
+      >
+        <div className="max-w-[420px]">{head}</div>
+      </div>
+      {cont.length > 0 && (
+        <div className="pb-2 pt-2" style={{ height: headH - 70 }}>
+          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-faint">
+            Continue watching
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-2">
+            {cont.map((p) => {
+              const it = byId.get(p.id.split(':')[0])
+              if (!it) return null
+              return (
+                <motion.button
+                  key={p.id}
+                  whileHover={{ y: -3 }}
+                  onClick={() => resume(p)}
+                  className="glass w-[260px] flex-none overflow-hidden rounded-2xl text-left"
+                >
+                  <div className="relative h-[120px] bg-panel2">
+                    {(p.episode?.image || it.logo) && (
+                      <img
+                        src={p.episode?.image || it.logo}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        onError={(e) => (e.currentTarget.style.display = 'none')}
+                      />
+                    )}
+                    <div className="absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity hover:opacity-100">
+                      <Play size={30} fill="white" className="text-white" />
+                    </div>
+                    <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
+                      <div
+                        className="h-full bg-gradient-to-r from-brand-1 to-brand-2"
+                        style={{ width: `${(100 * p.pos) / p.dur}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="px-3 py-2">
+                    <div className="truncate text-[13px] font-medium">{it.name}</div>
+                    <div className="truncate text-[11.5px] text-faint">
+                      {p.episode ? `S${p.episode.season} E${p.episode.num} · ` : ''}
+                      {Math.max(1, Math.round((p.dur - p.pos) / 60))} min left
+                    </div>
+                  </div>
+                </motion.button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+      {!items.length ? (
+        <div className="py-16 text-center text-[13px] text-muted">Nothing here.</div>
+      ) : (
+        <div className="relative" style={{ height: rows * CARD_H }}>
+          {items.slice(r0 * cols, r1 * cols).map((it, k) => {
+            const n = r0 * cols + k
+            const fav = favs.includes(it.id)
+            return (
+              <motion.div
+                key={it.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, delay: (k % cols) * 0.02 }}
+                className="group absolute p-1.5"
+                style={{
+                  top: Math.floor(n / cols) * CARD_H,
+                  left: (n % cols) * CARD_W,
+                  width: CARD_W,
+                  height: CARD_H
+                }}
+              >
+                <button onClick={() => play(it, section)} className="block w-full text-left">
+                  <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-panel2 shadow-[0_10px_30px_-15px_rgba(0,0,0,.6)] ring-1 ring-line transition-transform duration-300 group-hover:-translate-y-1 group-hover:ring-[var(--accent)]/50">
+                    {it.logo ? (
+                      <img
+                        src={it.logo}
+                        alt=""
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        onError={(e) => (e.currentTarget.style.display = 'none')}
+                      />
+                    ) : (
+                      <div className="grid h-full place-items-center p-3 text-center text-[13px] font-semibold text-muted">
+                        {it.name}
+                      </div>
+                    )}
+                    <div className="absolute inset-0 grid place-items-center bg-gradient-to-t from-black/70 via-transparent opacity-0 transition-opacity group-hover:opacity-100">
+                      <span className="grid h-12 w-12 place-items-center rounded-full bg-white/20 backdrop-blur">
+                        {section === 'series' && !it.url ? (
+                          <Library size={20} className="text-white" />
+                        ) : (
+                          <Play size={20} fill="white" className="text-white" />
+                        )}
+                      </span>
+                    </div>
+                    {it.rating && Number(it.rating) > 0 && (
+                      <span className="absolute left-2 top-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-300 backdrop-blur">
+                        ★ {Number(it.rating).toFixed(1)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 truncate text-[12.5px] font-medium">{it.name}</div>
+                  <div className="truncate text-[11px] text-faint">
+                    {[it.year, it.group].filter(Boolean).join(' · ')}
+                  </div>
+                </button>
+                <button
+                  title={fav ? 'Remove from favourites' : 'Add to favourites'}
+                  onClick={() => toggleFav(it)}
+                  className={clsx(
+                    'absolute right-3 top-3 rounded-full bg-black/55 p-1.5 backdrop-blur transition-opacity',
+                    fav ? 'text-pink-500' : 'text-white opacity-0 group-hover:opacity-100'
+                  )}
+                >
+                  <Heart size={13} fill={fav ? 'currentColor' : 'none'} />
+                </button>
+              </motion.div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Now / next for the channel on screen, from the guide (or the portal). */
+function NowNext({ item }: { item: PItem }): React.JSX.Element | null {
+  const lib = usePlayer((s) => s.lib)!
+  const source = usePlayer((s) => s.source)
+  useGuideVersion()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    let alive = true
-    const load = (): void =>
-      void window.api.player.epg(source, kind, item.ref!).then((l) => alive && setList(l))
-    load()
-    const t = setInterval(load, 5 * 60_000)
+    void want(lib, source, [item], Date.now() - 3600_000, Date.now() + 6 * 3600_000)
     const c = setInterval(() => setNow(Date.now()), 30_000)
-    return () => {
-      alive = false
-      clearInterval(t)
-      clearInterval(c)
-    }
-  }, [source, kind, item.ref])
+    return () => clearInterval(c)
+  }, [lib, source, item])
+  const list: PEpg[] = programmes(item.id) ?? []
   const cur = list.find((e) => e.start <= now && e.end > now)
   const next = list.find((e) => e.start >= (cur?.end ?? now))
   if (!cur && !next) return null

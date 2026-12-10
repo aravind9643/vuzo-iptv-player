@@ -8,6 +8,10 @@ A desktop IPTV player with a built-in link checker, made with Electron, React, T
   - Plays HLS, MPEG-TS and video files, switching engine automatically if one fails.
   - Keyboard control, channel numbers, resume, picture-in-picture and full screen.
   - Reopens your last source on start.
+  - **TV guide**: XMLTV timeline (Xtream `xmltv.php` or the playlist's `url-tvg`), with catch-up replay on Xtream channels that keep an archive.
+  - Poster grid for movies and series, with a Continue watching row.
+  - Command palette (Ctrl+K) to jump to any channel, film or action.
+  - Opens the current stream in VLC or MPV when they're installed.
 
 The **Check** section tests links:
 

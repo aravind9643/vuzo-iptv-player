@@ -12,6 +12,8 @@ import { stalkerCategoryCounts, stalkerInfo } from './engine/stalker'
 import { xtreamInfo } from './engine/xtream'
 import { startLocalServer, localBase } from './localServer'
 import { epg, loadLibrary, seriesInfo } from './engine/player'
+import { guideFor, type GuideQuery } from './engine/epg'
+import { findPlayers, openExternal as openInPlayer, type ExtApp } from './engine/external'
 import { freshLink } from './engine/stalker'
 
 let win: BrowserWindow | null = null
@@ -207,6 +209,11 @@ function registerIpc(): void {
     'player:epg',
     (_e, a: { source: string; kind: 'm3u' | 'xtream' | 'stalker'; ref: string }) =>
       epg(a.source, a.kind, a.ref)
+  )
+  ipcMain.handle('player:guide', (_e, q: GuideQuery) => guideFor(q))
+  ipcMain.handle('player:externals', () => findPlayers())
+  ipcMain.handle('player:external', (_e, a: { app: ExtApp; url: string; title: string }) =>
+    openInPlayer(a.app, a.url, a.title)
   )
   ipcMain.handle('player:link', async (_e, a: { source: string; cmd: string }) => {
     const d = detect(a.source)

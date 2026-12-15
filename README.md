@@ -27,6 +27,7 @@ The app isn't signed with a paid certificate yet, so Windows and macOS ask you t
 - **Downloads**: save films and episodes to your Downloads folder.
 - **Find anything** with Ctrl+K: any channel, film, series or command.
 - **Settings**: appearance, a PIN lock for chosen categories, and a backup of all your playlists and settings to one file.
+- **Updates**: on Windows and with the Linux AppImage, new versions download in the background and install when you restart. On macOS and with the .deb, the app tells you when one is out.
 
 ## Check links
 

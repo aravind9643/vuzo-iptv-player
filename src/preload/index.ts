@@ -17,6 +17,7 @@ import type {
   StreamOptions,
   StreamRow
 } from '../shared/types'
+import type { UpdateState } from '../shared/update'
 
 type Off = () => void
 const on = <T>(channel: string, cb: (payload: T) => void): Off => {
@@ -169,6 +170,17 @@ const api = {
     saveBackup: (text: string): Promise<string> => ipcRenderer.invoke('app:saveBackup', text),
     /** the chosen backup's text, or '' */
     openBackup: (): Promise<string> => ipcRenderer.invoke('app:openBackup')
+  },
+  update: {
+    get: (): Promise<UpdateState> => ipcRenderer.invoke('update:get'),
+    check: (): Promise<UpdateState> => ipcRenderer.invoke('update:check'),
+    /** check on start and every few hours */
+    setAuto: (on: boolean): Promise<void> => ipcRenderer.invoke('update:auto', on),
+    /** restart into the downloaded version */
+    install: (): Promise<void> => ipcRenderer.invoke('update:install'),
+    /** open the release page in the browser */
+    openPage: (): Promise<void> => ipcRenderer.invoke('update:page'),
+    onState: (cb: (s: UpdateState) => void): Off => on('update:state', cb)
   },
   history: {
     list: (): Promise<HistoryMeta[]> => ipcRenderer.invoke('history:list'),

@@ -23,7 +23,10 @@ jobs:
           - name: Windows
             os: windows-latest
             target: --win
-            files: dist/*-setup.exe
+            files: |
+              dist/*-setup.exe
+              dist/*-setup.exe.blockmap
+              dist/latest.yml
           - name: macOS
             os: macos-latest
             target: --mac
@@ -34,6 +37,7 @@ jobs:
             files: |
               dist/*.AppImage
               dist/*.deb
+              dist/latest-linux.yml
     steps:
       - uses: actions/checkout@v5
 
@@ -84,11 +88,18 @@ jobs:
           path: out
           merge-multiple: true
 
+      # the app reads these to find and download updates
+      - name: Check the update files are there
+        run: |
+          ls -la out
+          for f in latest.yml latest-linux.yml; do
+            test -f "out/$f" || { echo "::error::$f is missing, so installed apps would not see this update"; exit 1; }
+          done
+
       - name: Create the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ls -la out
           gh release create "$GITHUB_REF_NAME" out/* \
             --title "Vuzo IPTV Player ${GITHUB_REF_NAME#v}" \
             --notes-file .github/release-notes.md \

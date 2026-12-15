@@ -24,6 +24,7 @@ import { registerAppData, startLog } from './appData'
 import { registerUpdater } from './updater'
 import { registerSecure, seal, sealOldFiles, unseal } from './secure'
 import { keepBounds, savedBounds } from './windowState'
+import { openFromArgv, registerOpenFiles } from './openFiles'
 import { ownName } from '../shared/playlistName'
 import { APP_NAME, OLD_NAME } from '../shared/brand'
 import type { Codec } from '../shared/sealed'
@@ -412,8 +413,9 @@ startLog()
 // one copy at a time: a second start brings the open window forward instead
 const first = app.requestSingleInstanceLock()
 if (!first) app.quit()
-app.on('second-instance', () => {
+app.on('second-instance', (_e, argv) => {
   if (!win || win.isDestroyed()) return
+  openFromArgv(argv)
   if (win.isMinimized()) win.restore()
   win.show()
   win.focus()
@@ -429,6 +431,7 @@ app.whenReady().then(async () => {
   registerAppData()
   registerUpdater()
   registerSecure()
+  registerOpenFiles(() => win)
   void sealOldFiles(
     [join(app.getPath('userData'), 'playlists'), join(app.getPath('userData'), 'history')],
     [join(app.getPath('userData'), 'downloads.json')]

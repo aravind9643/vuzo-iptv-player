@@ -18,7 +18,22 @@ export interface Handle {
   level?: (i: number) => void
   audios?: () => Track[]
   audio?: (i: number) => void
+  /** subtitle tracks in the stream itself */
+  subs?: () => Track[]
+  /** show one (-1: none) */
+  sub?: (i: number) => void
+  /** the one showing now (-1: none); a stream can switch its default on by itself */
+  subNow?: () => number
 }
+
+/** Tracks a subtitle file was loaded into: the player lists those itself. */
+export const FILE_SUBS = 'vuzo-file'
+
+/** Subtitle tracks the browser found in a file it plays itself. */
+const nativeSubs = (v: HTMLVideoElement): TextTrack[] =>
+  [...v.textTracks].filter(
+    (t) => (t.kind === 'subtitles' || t.kind === 'captions') && t.label !== FILE_SUBS
+  )
 
 /** hls.js and mpegts.js are big: load them after first paint instead of at startup. */
 interface Libs {
@@ -65,11 +80,23 @@ export function attach(
         h.recoverMediaError()
       } else fail(d.details || 'HLS error')
     })
+    // closed captions inside the video (CEA-608) arrive as tracks of their own: they are listed after
+    // the subtitles (ids from 100), and once the viewer has chosen, only the choice shows
+    let chosen: number | null = null
+    const caps = (): TextTrack[] => [...v.textTracks].filter((t) => t.kind === 'captions')
+    const apply = (): void => {
+      if (chosen === null) return
+      caps().forEach((t, n) => (t.mode = chosen === 100 + n ? 'showing' : 'disabled'))
+    }
+    v.textTracks.addEventListener('addtrack', apply)
     h.loadSource(url)
     h.attachMedia(v)
     h.on(Hls.Events.MANIFEST_PARSED, () => void v.play().catch(() => {}))
     return {
-      destroy: () => h.destroy(),
+      destroy: () => {
+        v.textTracks.removeEventListener('addtrack', apply)
+        h.destroy()
+      },
       levels: () =>
         h.levels.map((l, id) => ({
           id,
@@ -80,7 +107,28 @@ export function attach(
       level: (i) => (h.currentLevel = i),
       audios: () =>
         h.audioTracks.map((a, id) => ({ id, name: a.name || a.lang || `Track ${id + 1}` })),
-      audio: (i) => (h.audioTrack = i)
+      audio: (i) => (h.audioTrack = i),
+      subs: () => [
+        ...h.subtitleTracks.map((s, id) => ({
+          id,
+          name: s.name || s.lang || `Subtitles ${id + 1}`
+        })),
+        ...caps().map((t, n) => ({
+          id: 100 + n,
+          name: `${t.label || t.language || 'Closed'} captions`
+        }))
+      ],
+      sub: (i) => {
+        chosen = i
+        h.subtitleTrack = i >= 0 && i < 100 ? i : -1
+        h.subtitleDisplay = i >= 0 && i < 100
+        apply()
+      },
+      subNow: () => {
+        if (h.subtitleDisplay && h.subtitleTrack >= 0) return h.subtitleTrack
+        const n = caps().findIndex((t) => t.mode === 'showing')
+        return n >= 0 ? 100 + n : -1
+      }
     }
   }
   if (engine === 'mpegts') {
@@ -121,6 +169,10 @@ export function attach(
   v.src = url
   void v.play().catch(() => {})
   return {
+    subs: () =>
+      nativeSubs(v).map((t, id) => ({ id, name: t.label || t.language || `Subtitles ${id + 1}` })),
+    sub: (i) => nativeSubs(v).forEach((t, n) => (t.mode = n === i ? 'showing' : 'disabled')),
+    subNow: () => nativeSubs(v).findIndex((t) => t.mode === 'showing'),
     destroy: () => {
       v.removeEventListener('error', onErr)
       v.removeAttribute('src')

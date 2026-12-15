@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
   AlertTriangle,
+  Captions,
+  Moon,
   Copy,
   Info,
   Languages,
@@ -19,7 +21,11 @@ import {
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { copy } from '../lib/store'
+import { copy, toast } from '../lib/store'
+import { useOnline } from '../lib/online'
+import { setSleep, sleepLeft, SLEEP_CHOICES, useSleep } from '../lib/sleep'
+import { parseSubtitles } from '../../../shared/subtitles'
+import { APP_NAME } from '../../../shared/brand'
 import { Spinner } from './ui'
 
 import {
@@ -30,7 +36,8 @@ import {
   loadLibs,
   type Engine,
   type Handle,
-  type Track
+  type Track,
+  FILE_SUBS
 } from './player/engines'
 import { Ctl, Menu } from './player/controls'
 
@@ -92,9 +99,17 @@ export function VideoPlayer({
   const [idle, setIdle] = useState(false)
   const [stats, setStats] = useState(false)
   const [fit, setFit] = useState<'contain' | 'cover' | 'fill'>('contain')
-  const [menu, setMenu] = useState<'' | 'quality' | 'audio'>('')
+  const [menu, setMenu] = useState<'' | 'quality' | 'audio' | 'subs' | 'sleep'>('')
   const [levels, setLevels] = useState<Track[]>([])
   const [audios, setAudios] = useState<Track[]>([])
+  // subtitles: tracks in the stream, or a file loaded by hand (-3); -1 is off
+  const [subs, setSubs] = useState<Track[]>([])
+  const [subSel, setSubSel] = useState(-1)
+  const [subFile, setSubFile] = useState('')
+  const fileTrack = useRef<TextTrack | null>(null)
+  const subInput = useRef<HTMLInputElement>(null)
+  const sleepUntil = useSleep((x) => x.until)
+  const online = useOnline()
   const [osd, setOsd] = useState('')
   const osdT = useRef<ReturnType<typeof setTimeout>>(undefined)
   const flash = useCallback((t: string) => {
@@ -120,6 +135,7 @@ export function VideoPlayer({
       setError('')
       setLevels([])
       setAudios([])
+      setSubs([])
       let failed = false
       const fail = (why: string): void => {
         if (failed || dead) return
@@ -149,7 +165,15 @@ export function VideoPlayer({
       setStateV('playing')
       setLevels(handle.current?.levels?.() ?? [])
       setAudios(handle.current?.audios?.() ?? [])
+      setSubs(handle.current?.subs?.() ?? [])
+      // one track at a time: what the stream switched on, alone
+      const now = handle.current?.subNow?.() ?? -1
+      handle.current?.sub?.(now)
+      setSubSel(now)
     }
+    // captions can turn up after the stream starts
+    const onTracks = (): void => setSubs(handle.current?.subs?.() ?? [])
+    v.textTracks.addEventListener('addtrack', onTracks)
     v.addEventListener('playing', onPlaying)
     if (libsReady()) start()
     else
@@ -161,10 +185,70 @@ export function VideoPlayer({
       dead = true
       clearTimeout(watchdog)
       v.removeEventListener('playing', onPlaying)
+      v.textTracks.removeEventListener('addtrack', onTracks)
       handle.current?.destroy()
       handle.current = null
     }
   }, [url, live, attempt])
+
+  // another stream: subtitles start off again
+  const [subsFor, setSubsFor] = useState(url)
+  if (subsFor !== url) {
+    setSubsFor(url)
+    setSubSel(-1)
+    setSubFile('')
+  }
+  useEffect(() => {
+    if (fileTrack.current) fileTrack.current.mode = 'disabled'
+    fileTrack.current = null
+  }, [url])
+
+  // back online after a stream failed: try it again
+  const [wasOnline, setWasOnline] = useState(online)
+  if (online !== wasOnline) {
+    setWasOnline(online)
+    if (online && state === 'error') setAttempt((n) => n + 1)
+  }
+
+  // the system's media controls and the keyboard's media keys
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return
+    const ms = navigator.mediaSession
+    ms.metadata = new MediaMetadata({
+      title,
+      artist: sub ?? '',
+      album: APP_NAME,
+      artwork: logo ? [{ src: logo }] : []
+    })
+    const on = (a: MediaSessionAction, h: MediaSessionActionHandler | null): void => {
+      try {
+        ms.setActionHandler(a, h)
+      } catch {
+        /* not supported here */
+      }
+    }
+    const v = (): HTMLVideoElement | null => video.current
+    on('play', () => void v()?.play())
+    on('pause', () => v()?.pause())
+    on('stop', () => v()?.pause())
+    on('previoustrack', onPrev ?? null)
+    on('nexttrack', onNext ?? null)
+    on('seekbackward', live ? null : () => v() && (v()!.currentTime -= 10))
+    on('seekforward', live ? null : () => v() && (v()!.currentTime += 10))
+    return () => {
+      ms.metadata = null
+      for (const a of [
+        'play',
+        'pause',
+        'stop',
+        'previoustrack',
+        'nexttrack',
+        'seekbackward',
+        'seekforward'
+      ] as MediaSessionAction[])
+        on(a, null)
+    }
+  }, [title, sub, logo, live, onPrev, onNext])
 
   // resume films and episodes where they were left
   useEffect(() => {
@@ -267,6 +351,42 @@ export function VideoPlayer({
     else await v.requestPictureInPicture().catch(() => flash('Picture-in-picture is not available'))
   }
 
+  const showSubs = (i: number): void => {
+    const v = video.current
+    if (!v) return
+    if (i === -2) {
+      subInput.current?.click()
+      return
+    }
+    if (fileTrack.current) fileTrack.current.mode = i === -3 ? 'showing' : 'disabled'
+    if (i !== -3) handle.current?.sub?.(i)
+    else handle.current?.sub?.(-1)
+    setSubSel(i)
+    flash(
+      i === -1
+        ? 'Subtitles off'
+        : i === -3
+          ? subFile
+          : (subs.find((t) => t.id === i)?.name ?? 'Subtitles')
+    )
+  }
+
+  const loadSubFile = async (f: File): Promise<void> => {
+    const v = video.current
+    if (!v) return
+    const cues = parseSubtitles(await f.text())
+    if (!cues.length) return toast('No subtitles found in that file', 'bad')
+    if (fileTrack.current) fileTrack.current.mode = 'disabled'
+    const t = v.addTextTrack('subtitles', FILE_SUBS, 'und')
+    for (const c of cues) t.addCue(new VTTCue(c.start, c.end, c.text))
+    fileTrack.current = t
+    handle.current?.sub?.(-1)
+    t.mode = 'showing'
+    setSubFile(f.name.replace(/\.(srt|vtt)$/i, ''))
+    setSubSel(-3)
+    flash(`Subtitles: ${f.name}`)
+  }
+
   // keyboard
   useEffect(() => {
     if (compact) return
@@ -330,6 +450,12 @@ export function VideoPlayer({
         case 'i':
           setStats((s) => !s)
           break
+        case 'c':
+          if (subSel !== -1) showSubs(-1)
+          else if (subFile) showSubs(-3)
+          else if (subs.length) showSubs(subs[0].id)
+          else used = false
+          break
         case 'a':
           setFit((f) => {
             const n = f === 'contain' ? 'cover' : f === 'cover' ? 'fill' : 'contain'
@@ -350,7 +476,8 @@ export function VideoPlayer({
     }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
-  }, [toggle, fullscreen, flash, muted, live, onNext, onPrev, wake, compact])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- showSubs reads the same state listed here
+  }, [toggle, fullscreen, flash, muted, live, onNext, onPrev, wake, compact, subSel, subFile, subs])
 
   const canSeek = !live && isFinite(time.dur) && time.dur > 0
   const VolIcon = muted || vol === 0 ? VolumeX : vol < 0.5 ? Volume1 : Volume2
@@ -375,7 +502,7 @@ export function VideoPlayer({
           <div className="absolute inset-0 grid place-items-center bg-black/70 p-3 text-center text-[12px] text-white/80">
             <div>
               <AlertTriangle className="mx-auto mb-1.5 text-warn" size={20} />
-              Not playing
+              {online ? 'Not playing' : 'Offline'}
               <button
                 onClick={() => setAttempt((n) => n + 1)}
                 className="mt-2 block w-full rounded-lg bg-white/15 px-2 py-1 font-medium hover:bg-white/25"
@@ -419,7 +546,8 @@ export function VideoPlayer({
       <video
         ref={video}
         playsInline
-        className="h-full w-full"
+        // subtitles move up while the controls are on screen, so the bar never covers them
+        className={clsx('h-full w-full', show && 'cues-up')}
         style={{ objectFit: fit }}
         onClick={toggle}
         onDoubleClick={fullscreen}
@@ -460,12 +588,24 @@ export function VideoPlayer({
           >
             <div className="max-w-md text-center text-white">
               <AlertTriangle className="mx-auto mb-3 text-warn" size={36} />
-              <div className="text-[16px] font-semibold">This stream will not play</div>
-              <div className="mt-1 break-words text-[12.5px] text-white/60">{error}</div>
-              <div className="mt-2 text-[12px] text-white/45">
-                It may be offline, need a different format, or be limited to one connection at a
-                time.
-              </div>
+              {online ? (
+                <>
+                  <div className="text-[16px] font-semibold">This stream will not play</div>
+                  <div className="mt-1 break-words text-[12.5px] text-white/60">{error}</div>
+                  <div className="mt-2 text-[12px] text-white/45">
+                    It may be offline, need a different format, or be limited to one connection at a
+                    time.
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-[16px] font-semibold">You’re offline</div>
+                  <div className="mt-2 text-[12px] text-white/55">
+                    This computer has no network connection. The stream starts again by itself when
+                    it’s back.
+                  </div>
+                </>
+              )}
               <div className="mt-4 flex justify-center gap-2">
                 <button
                   onClick={() => setAttempt((n) => n + 1)}
@@ -663,6 +803,49 @@ export function VideoPlayer({
               }}
             />
           )}
+          <Menu
+            open={menu === 'subs'}
+            onOpen={() => setMenu(menu === 'subs' ? '' : 'subs')}
+            icon={<Captions size={18} />}
+            title="Subtitles (C)"
+            current={subSel}
+            items={[
+              { id: -1, name: 'Off' },
+              ...subs,
+              ...(subFile ? [{ id: -3, name: subFile }] : []),
+              { id: -2, name: 'From a file (.srt, .vtt)…' }
+            ]}
+            pick={(i) => {
+              setMenu('')
+              showSubs(i)
+            }}
+          />
+          <input
+            ref={subInput}
+            type="file"
+            accept=".srt,.vtt"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) void loadSubFile(f)
+            }}
+          />
+          <Menu
+            open={menu === 'sleep'}
+            onOpen={() => setMenu(menu === 'sleep' ? '' : 'sleep')}
+            icon={<Moon size={17} />}
+            title="Sleep timer"
+            badge={sleepUntil ? String(sleepLeft(sleepUntil)) : undefined}
+            items={[
+              { id: 0, name: sleepUntil ? 'Off' : 'Off (now)' },
+              ...SLEEP_CHOICES.map((m) => ({ id: m, name: `In ${m} minutes` }))
+            ]}
+            pick={(m) => {
+              setMenu('')
+              setSleep(m || null)
+            }}
+          />
           <Ctl
             title="Aspect (A)"
             onClick={() =>

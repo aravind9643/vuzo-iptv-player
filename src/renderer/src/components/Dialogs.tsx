@@ -1,7 +1,7 @@
 import { motion } from 'motion/react'
 import { Copy, Download, Link2, ListMusic } from 'lucide-react'
 import clsx from 'clsx'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { CatKind, LinkResult, PlaylistResult } from '../../../shared/types'
 import {
   CAT_KINDS,
@@ -15,7 +15,7 @@ import {
   type CopyOptions
 } from '../lib/format'
 import { copy, getState, setState, toast, useStore } from '../lib/store'
-import { ordered, SORTS } from './BatchView'
+import { ordered, SORTS } from '../lib/batchRows'
 import { Button, Check, Modal, ModalHeader, Seg, Spinner } from './ui'
 import { useDebounced } from '../lib/hooks'
 
@@ -50,12 +50,15 @@ export function CopyDialog(): React.JSX.Element {
   const [sort, setSort] = useState('')
   const fq = useDebounced(f.q)
 
-  useEffect(() => {
+  // each time it opens, start from the search and sort on screen
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) {
       setF((p) => ({ ...p, q: getState().gq }))
       setSort(`${getState().sort.k}:${getState().sort.d}`)
     }
-  }, [open])
+  }
 
   const list: LinkResult[] = useMemo(() => {
     if (!open) return []
@@ -257,23 +260,25 @@ export function PlaylistDialog(): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<PlaylistResult | null>(null)
 
-  useEffect(() => {
-    if (!acct) return
-    const all: Partial<Record<CatKind, Set<string>>> = {}
-    // live channels selected by default; movies and series opt-in
-    for (const k of catKinds(acct.categories))
-      all[k] = new Set(k === 'Live' ? acct.categories![k]!.map((c) => c[0]) : [])
-    setSel(all)
-    setKind(catKinds(acct.categories)[0] ?? 'Live')
-    setRes(null)
-    setQ('')
-  }, [acct])
+  // a new account starts with a fresh choice
+  const [seen, setSeen] = useState<typeof acct>(null)
+  if (acct !== seen) {
+    setSeen(acct)
+    if (acct) {
+      const all: Partial<Record<CatKind, Set<string>>> = {}
+      // live channels selected by default; movies and series opt-in
+      for (const k of catKinds(acct.categories))
+        all[k] = new Set(k === 'Live' ? acct.categories![k]!.map((c) => c[0]) : [])
+      setSel(all)
+      setKind(catKinds(acct.categories)[0] ?? 'Live')
+      setRes(null)
+      setQ('')
+    }
+  }
 
   const cur = kinds.includes(kind) ? kind : kinds[0]
-  const shown = useMemo(() => {
-    const t = termTest(q)
-    return (acct?.categories?.[cur] ?? []).filter(([n]) => t(n))
-  }, [acct, cur, q])
+  const match = termTest(q)
+  const shown = (acct?.categories?.[cur] ?? []).filter(([n]) => match(n))
   const set = sel[cur] ?? new Set<string>()
   const toggle = (names: string[], on: boolean): void => {
     const n = new Set(set)

@@ -4,5 +4,4 @@ out
 .DS_Store
 .eslintcache
 *.log*
-node_modules.broken
 *.tsbuildinfo

@@ -12,7 +12,7 @@ import {
   Star
 } from 'lucide-react'
 import clsx from 'clsx'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PDetails, PEpisode, PItem, PSection } from '../../../shared/types'
 import { Img, Spinner } from '../components/ui'
 import { details } from '../lib/details'
@@ -27,7 +27,7 @@ export function DetailsPage({
   open
 }: {
   /** a prop, not read from the store: the page stays on screen while it animates away */
-  open: { item: PItem; section: PSection }
+  open: { item: PItem; section: PSection; season?: string }
 }): React.JSX.Element {
   const favs = usePlayer((s) => s.favs)
   const progress = usePlayer((s) => s.progress)
@@ -260,7 +260,7 @@ export function DetailsPage({
           )}
         </div>
 
-        {isSeries && <Episodes show={item} />}
+        {isSeries && <Episodes show={item} start={open.season} />}
 
         {!!d?.cast?.length && (
           <section className="mt-12">
@@ -331,21 +331,27 @@ function Ghost({
   )
 }
 
-function Episodes({ show }: { show: PItem }): React.JSX.Element {
+/** `start`: a season picked on the poster; the page opens on it, scrolled to the episodes. */
+function Episodes({ show, start }: { show: PItem; start?: string }): React.JSX.Element {
   const series = usePlayer((s) => (s.series?.item.id === show.id ? s.series : null))
   const progress = usePlayer((s) => s.progress)
   const [season, setSeason] = useState('')
   const [grid, setGrid] = useState(() => localStorage.getItem('tv.eps') !== 'list')
   const d = series?.data
   const seasons = [...(d?.seasons ?? [])].sort((a, b) => Number(a) - Number(b))
-  const cur = season || seasons[0] || ''
+  const cur = season || (start && seasons.includes(start) ? start : seasons[0]) || ''
+  const box = useRef<HTMLElement>(null)
+  const ready = !!d?.episodes.length
+  useEffect(() => {
+    if (start && ready) box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [start, ready])
   const eps = (d?.episodes ?? []).filter((e) => e.season === cur).sort((a, b) => a.num - b.num)
   const seen = (e: PEpisode): number => {
     const p = progress.find((x) => x.id === `${show.id}:${e.id}`)
     return p ? p.pos / p.dur : 0
   }
   return (
-    <section className="mt-12">
+    <section ref={box} className="mt-12 scroll-mt-6">
       <div className="mb-4 flex items-center gap-3">
         <h2 className="display text-[19px] font-semibold">Episodes</h2>
         {d && !d.error && (

@@ -20,6 +20,7 @@ import { locked, useSettings } from '../lib/settings'
 import { openItem, resumeItem, useLookup } from './actions'
 import { ContinueCard, LiveCard, Poster, Shelf, type Entry } from './Cards'
 import { go } from './nav'
+import { Tips } from './Tips'
 
 /** A small seeded shuffle: the same picks all day, new ones tomorrow. */
 function picks<T>(list: T[], n: number, seed: string): T[] {
@@ -111,6 +112,7 @@ export function Dashboard(): React.JSX.Element {
     <div className="page-in h-full overflow-y-auto pb-12">
       {hero.length > 0 && <Hero list={hero} progress={progress} />}
       <Tiles />
+      <Tips />
       <div className="mt-8 space-y-8">
         {cont.length > 0 && (
           <Shelf title="Continue watching">

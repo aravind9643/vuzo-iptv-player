@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { request } from 'undici'
+import { PLAIN, type Codec } from '../../shared/sealed'
 import type { Download } from '../../shared/types'
 import { agent, UA } from './http'
 
@@ -14,16 +15,22 @@ export class Downloads {
   constructor(
     private dir: () => string,
     private emit: (d: Download[]) => void,
-    private store: string
+    private store: string,
+    private codec: Codec = PLAIN
   ) {
     try {
-      for (const d of JSON.parse(fs.readFileSync(store, 'utf8')) as Download[]) {
+      for (const d of JSON.parse(codec.decode(fs.readFileSync(store, 'utf8'))) as Download[]) {
         if (d.state === 'running' || d.state === 'queued') d.state = 'paused'
         this.list.set(d.id, { ...d, speed: 0 })
       }
     } catch {
       /* first run */
     }
+  }
+
+  /** Whether the app downloaded this file, so it may be opened or shown. */
+  owns(file: string): boolean {
+    return [...this.list.values()].some((d) => d.file === file)
   }
 
   all(): Download[] {
@@ -33,7 +40,7 @@ export class Downloads {
   private changed(): void {
     const all = this.all()
     this.emit(all)
-    fs.promises.writeFile(this.store, JSON.stringify(all)).catch(() => {})
+    fs.promises.writeFile(this.store, this.codec.encode(JSON.stringify(all))).catch(() => {})
   }
 
   add(url: string, name: string): { error?: string; id?: string } {

@@ -90,6 +90,7 @@ export function CategoryPanel({
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {title && <h3 className="mr-1 text-[14px] font-semibold">Categories</h3>}
         <Seg
+          label="Category type"
           size="sm"
           value={cur}
           onChange={setTab}
@@ -109,6 +110,7 @@ export function CategoryPanel({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Filter categories"
+            aria-label="Filter categories"
             className="w-full bg-transparent text-[12.5px] outline-none"
           />
         </div>

@@ -81,6 +81,7 @@ export function BatchView(): React.JSX.Element | null {
       {/* toolbar */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Seg
+          label="Show"
           value={tab}
           onChange={(v) => setState({ tab: v })}
           options={[
@@ -105,6 +106,7 @@ export function BatchView(): React.JSX.Element | null {
           ))}
         </select>
         <Seg
+          label="Layout"
           value={layout}
           onChange={(v) => setState({ layout: v })}
           options={[

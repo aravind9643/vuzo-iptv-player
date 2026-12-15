@@ -768,7 +768,8 @@ export function VideoPlayer({
                 setVol(+e.target.value)
                 setMuted(false)
               }}
-              className="w-0 accent-white opacity-0 transition-all duration-200 group-hover/vol:w-24 group-hover/vol:opacity-100"
+              aria-label="Volume"
+              className="w-0 accent-white opacity-0 transition-all duration-200 group-focus-within/vol:w-24 group-focus-within/vol:opacity-100 group-hover/vol:w-24 group-hover/vol:opacity-100"
             />
           </div>
           <span className="tnum ml-2 text-[12.5px] text-white/75">

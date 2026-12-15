@@ -68,6 +68,7 @@ export function Collection({
         </div>
         {present.length > 1 && (
           <Seg
+            label="Show"
             value={tab}
             onChange={setTab}
             options={[

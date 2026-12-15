@@ -49,7 +49,7 @@
   --line-2: rgba(255, 255, 255, 0.115);
   --text: #f4f4f7;
   --muted: #a4a4b3;
-  --faint: #6e6e7d;
+  --faint: #80808f; /* 4.5:1 or more on the main surfaces */
 
   --accent: var(--accent-base);
   --accent-2: var(--accent-2-base);
@@ -81,7 +81,7 @@
   --line-2: rgba(20, 20, 40, 0.14);
   --text: #14141c;
   --muted: #5d5d6e;
-  --faint: #9a9aab;
+  --faint: #6c6c7b; /* 4.5:1 or more on the main surfaces */
   --accent: color-mix(in oklab, var(--accent-base) 88%, black);
   --accent-2: color-mix(in oklab, var(--accent-2-base) 88%, black);
   --accent-text: color-mix(in oklab, var(--accent-base) 62%, black);

@@ -142,6 +142,7 @@ function Filter({
             }
           }}
           placeholder="Filter categories"
+          aria-label="Filter categories"
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-faint"
         />
@@ -320,6 +321,7 @@ const Row = memo(function Row({
       data-cat={cat}
       data-in={inside}
       data-on={on || undefined}
+      aria-current={on || undefined}
       tabIndex={on ? 0 : -1}
       onClick={onClick}
       title={title ?? label}

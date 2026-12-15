@@ -69,3 +69,7 @@ npm run build:linux  # AppImage, snap and deb
 Installers are written to `dist/` as `Vuzo-IPTV-Player-<version>-setup.exe`, `.dmg` and `.AppImage`.
 
 The checking and playlist engine runs in the main process (`src/main/engine`). The interface (`src/renderer`) talks to it only through the preload API (`src/preload`). Code shared by both lives in `src/shared`, including the app's name in `src/shared/brand.ts`.
+
+## License
+
+[MIT](LICENSE) © 2026 Aravind Merugu

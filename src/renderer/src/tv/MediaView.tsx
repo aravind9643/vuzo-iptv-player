@@ -10,6 +10,7 @@ import { useSettings } from '../lib/settings'
 import { ContinueCard, Poster } from './Cards'
 import { Categories } from './Categories'
 import { DetailsPage } from './DetailsPage'
+import { FeaturedSeries } from './Featured'
 import { focusCol } from './listNav'
 import { Screen } from './Screen'
 
@@ -88,6 +89,11 @@ export function MediaView({ section }: { section: PSection }): React.JSX.Element
           section={section}
           favs={favs}
           group={group}
+          hero={
+            section === 'series' && group === '' && !q && items.length > 0 ? (
+              <FeaturedSeries items={items} />
+            ) : null
+          }
           head={
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
@@ -172,13 +178,16 @@ function PosterGrid({
   section,
   favs,
   group,
-  head
+  head,
+  hero
 }: {
   items: PItem[]
   section: PSection
   favs: string[]
   group: string
   head: React.ReactNode
+  /** a featured card between the header and the posters */
+  hero?: React.ReactNode
 }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -205,6 +214,7 @@ function PosterGrid({
 
   // where the grid starts below the header and the Continue row
   const hasCont = cont.length > 0
+  const hasHero = !!hero
   useEffect(() => {
     const box = ref.current
     const grid = gridRef.current
@@ -212,7 +222,7 @@ function PosterGrid({
     const ro = new ResizeObserver(() => setGridTop(grid.offsetTop))
     for (const c of box.children) if (c !== grid) ro.observe(c)
     return () => ro.disconnect()
-  }, [hasCont])
+  }, [hasCont, hasHero])
   useEffect(() => {
     ref.current?.scrollTo({ top: 0 })
   }, [items])
@@ -293,6 +303,7 @@ function PosterGrid({
       style={{ paddingInline: PAD }}
     >
       <div className="frost sticky top-0 z-10 -mx-7 px-7 pb-3 pt-4">{head}</div>
+      {hero}
       {cont.length > 0 && (
         <div className="pb-4 pt-2">
           <div className="eyebrow mb-2.5 text-faint">Continue watching</div>

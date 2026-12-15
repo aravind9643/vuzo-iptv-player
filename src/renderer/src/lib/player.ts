@@ -112,7 +112,7 @@ export const player = createStore({
   /** a playlist being opened (or that failed to open): a popup while it loads, a card until saved */
   opening: null as null | Opening,
   /** the film or series whose details are open */
-  details: null as null | { item: PItem; section: PSection },
+  details: null as null | { item: PItem; section: PSection; season?: string },
   externals: [] as ('vlc' | 'mpv')[]
 })
 void window.api.player.externals().then((externals) => player.set({ externals }))
@@ -337,12 +337,32 @@ export async function play(item: PItem, section: PSection, episode?: PEpisode): 
   remember(item)
 }
 
-export async function openSeries(item: PItem): Promise<void> {
+/* Seasons and episodes fetched from the server, kept for the session (a failed fetch isn't kept). */
+const seriesCache = new Map<string, Promise<PSeries>>()
+/** A series' seasons and episodes: M3U shows have them already, Xtream ones are fetched once. */
+export function seriesInfo(item: PItem): Promise<PSeries> {
+  const { lib, source } = player.get()
   // an M3U show was grouped when the playlist loaded: its episodes are already here
+  const own = lib?.shows?.[item.id]
+  if (own) return Promise.resolve(own)
+  const k = `${source}\n${item.ref ?? ''}`
+  let p = seriesCache.get(k)
+  if (!p) {
+    p = window.api.player
+      .series(source, item.ref ?? '')
+      .catch((e): PSeries => ({ error: String(e), seasons: [], episodes: [] }))
+    void p.then((d) => d.error && seriesCache.delete(k))
+    seriesCache.set(k, p)
+    if (seriesCache.size > 300) seriesCache.delete(seriesCache.keys().next().value!)
+  }
+  return p
+}
+
+export async function openSeries(item: PItem): Promise<void> {
   const own = player.get().lib?.shows?.[item.id]
   if (own) return player.set({ series: { item, data: own } })
   player.set({ series: { item, data: null } })
-  const data = await window.api.player.series(player.get().source, item.ref ?? '')
+  const data = await seriesInfo(item)
   if (player.get().series?.item.id === item.id) player.set({ series: { item, data } })
 }
 

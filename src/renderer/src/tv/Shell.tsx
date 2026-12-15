@@ -19,6 +19,7 @@ import {
   Radio,
   RotateCw,
   Search,
+  WifiOff,
   Settings,
   Square,
   X,
@@ -36,6 +37,7 @@ import { spring } from '../lib/motion'
 import { openSource, player, usePlayer } from '../lib/player'
 import { setState, useStore, type View } from '../lib/store'
 import { restartToUpdate, useUpdate } from '../lib/update'
+import { useOnline } from '../lib/online'
 import { kindLabel, unit } from './kinds'
 import { go, goBack, SECTION_OF, TITLES } from './nav'
 
@@ -459,6 +461,22 @@ function Switcher({ slim, close }: { slim: boolean; close: () => void }): React.
 }
 
 /* ================================================================ top bar */
+/** Says so while the computer has no network: streams, guides and posters can't load then. */
+function OfflinePill(): React.JSX.Element | null {
+  const online = useOnline()
+  if (online) return null
+  return (
+    <span
+      role="status"
+      title="No network connection. Streams and guides load again when it’s back."
+      className="mr-2 flex h-[30px] flex-none items-center gap-1.5 rounded-full bg-bad/15 px-3 text-[12.5px] font-semibold text-bad"
+    >
+      <WifiOff size={13} />
+      Offline
+    </span>
+  )
+}
+
 /** Shown once a new version is downloaded (restart to install it) or, where the app can't install it, is out. */
 function UpdateButton(): React.JSX.Element | null {
   const u = useUpdate((s) => s)
@@ -628,6 +646,7 @@ export function TopBar(): React.JSX.Element {
       </div>
 
       <div className="no-drag flex flex-1 items-center justify-end">
+        <OfflinePill />
         <UpdateButton />
         <button
           onClick={() => player.set({ help: true })}

@@ -10,6 +10,7 @@ import { useSettings } from '../lib/settings'
 import { ContinueCard, Poster } from './Cards'
 import { Categories } from './Categories'
 import { DetailsPage } from './DetailsPage'
+import { focusCol } from './listNav'
 import { Screen } from './Screen'
 
 type Sort = 'default' | 'name' | 'year' | 'rating'
@@ -140,6 +141,7 @@ function SizeSeg(): React.JSX.Element {
   const size = useAppearance((a) => a.poster)
   return (
     <Seg
+      label="Poster size"
       size="sm"
       value={size}
       onChange={(v: PosterSize) => setAppearance({ poster: v })}
@@ -215,10 +217,78 @@ function PosterGrid({
     ref.current?.scrollTo({ top: 0 })
   }, [items])
 
+  // arrow keys move between posters; one that isn't drawn yet gets focus once it is
+  const pending = useRef<number | null>(null)
+  useEffect(() => {
+    if (pending.current === null) return
+    const el = ref.current?.querySelector<HTMLElement>(`[data-idx="${pending.current}"] [data-nav]`)
+    if (!el) return
+    pending.current = null
+    el.focus({ preventScroll: true })
+  })
+  const onKey = (e: React.KeyboardEvent): void => {
+    const t = e.target as HTMLElement
+    if (!t.matches('[data-nav]')) return
+    const at = Number(t.closest<HTMLElement>('[data-idx]')?.dataset.idx ?? -1)
+    if (at < 0) return
+    const page = Math.max(1, Math.floor(vp.h / rowH)) * cols
+    let next: number
+    switch (e.key) {
+      case 'ArrowRight':
+        next = at + 1
+        break
+      case 'ArrowLeft':
+        if (at % cols === 0) {
+          if (focusCol('cats')) {
+            e.preventDefault()
+            e.stopPropagation()
+          }
+          return
+        }
+        next = at - 1
+        break
+      case 'ArrowDown':
+        next = at + cols
+        break
+      case 'ArrowUp':
+        next = at - cols
+        break
+      case 'PageDown':
+        next = at + page
+        break
+      case 'PageUp':
+        next = at - page
+        break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = items.length - 1
+        break
+      default:
+        return
+    }
+    // the player and the page would take these otherwise
+    e.preventDefault()
+    e.stopPropagation()
+    if (next < 0 && e.key === 'ArrowUp') return
+    next = Math.min(items.length - 1, Math.max(0, next))
+    const box = ref.current!
+    const head = (box.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0
+    const top = gridTop + Math.floor(next / cols) * rowH
+    if (top - head < box.scrollTop) box.scrollTop = top - head
+    else if (top + rowH > box.scrollTop + box.clientHeight)
+      box.scrollTop = top + rowH - box.clientHeight
+    const el = box.querySelector<HTMLElement>(`[data-idx="${next}"] [data-nav]`)
+    if (el) el.focus({ preventScroll: true })
+    else pending.current = next
+  }
+
   return (
     <div
       ref={ref}
       data-col="items"
+      onKeyDown={onKey}
       className="h-full overflow-y-auto"
       style={{ paddingInline: PAD }}
     >
@@ -256,6 +326,7 @@ function PosterGrid({
               return (
                 <div
                   key={it.id}
+                  data-idx={n}
                   className="absolute"
                   style={{
                     top: Math.floor(n / cols) * rowH,

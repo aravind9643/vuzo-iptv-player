@@ -38,6 +38,14 @@ const GROUPS: { title: string; keys: [string[], string][] }[] = [
     ]
   },
   {
+    title: 'Movies and Series',
+    keys: [
+      [['↑', '↓', '←', '→'], 'Move between posters'],
+      [['Home', 'End'], 'First / last poster'],
+      [['Enter'], 'Open the film or series']
+    ]
+  },
+  {
     title: 'Watching',
     keys: [
       [['Space'], 'Play / pause'],

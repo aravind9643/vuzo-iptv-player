@@ -114,6 +114,7 @@ export function CopyDialog(): React.JSX.Element {
               <div>
                 <Label>Layout</Label>
                 <Seg
+                  label="Layout"
                   full
                   size="sm"
                   value={o.layout}
@@ -180,6 +181,7 @@ export function CopyDialog(): React.JSX.Element {
                     ))}
                   </div>
                   <Seg
+                    label="Category order"
                     full
                     size="sm"
                     value={f.catsort}
@@ -332,6 +334,7 @@ export function PlaylistDialog(): React.JSX.Element {
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-6 py-5">
               <div className="flex flex-wrap items-center gap-2">
                 <Seg
+                  label="Category type"
                   value={cur}
                   onChange={setKind}
                   options={kinds.map((k) => ({
@@ -344,6 +347,7 @@ export function PlaylistDialog(): React.JSX.Element {
                   value={q0}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder="Filter categories"
+                  aria-label="Filter categories"
                   className="field h-9 w-[220px] px-3 text-[13px]"
                 />
                 <Button
@@ -392,6 +396,7 @@ export function PlaylistDialog(): React.JSX.Element {
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <Seg
+                  label="Stream format"
                   size="sm"
                   value={fmtT}
                   onChange={setFmt}
@@ -402,6 +407,7 @@ export function PlaylistDialog(): React.JSX.Element {
                 />
                 {acct.kind === 'stalker' && (
                   <Seg
+                    label="Stalker links"
                     size="sm"
                     value={mode}
                     onChange={setMode}

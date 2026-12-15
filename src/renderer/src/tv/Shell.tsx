@@ -113,6 +113,8 @@ export function Sidebar(): React.JSX.Element {
           slim ? (dl ? `${n.label} · ${active} running` : n.label) : n.key ? 'Shortcut' : undefined
         }
         data-key={n.key}
+        aria-label={slim ? (dl ? `${n.label}, ${active} running` : n.label) : undefined}
+        aria-current={on ? 'page' : undefined}
         className={clsx('nav-item no-drag w-full', slim && 'justify-center px-0')}
       >
         {on && !details && <motion.span layoutId="nav-bar" transition={spring} className={BAR} />}
@@ -219,6 +221,8 @@ export function Sidebar(): React.JSX.Element {
             data-on={view === 'settings' || undefined}
             onClick={() => go('settings')}
             data-tip={slim ? 'Settings' : undefined}
+            aria-label={slim ? 'Settings' : undefined}
+            aria-current={view === 'settings' ? 'page' : undefined}
             className={clsx('nav-item no-drag w-full', slim && 'justify-center px-0')}
           >
             {view === 'settings' && (
@@ -615,6 +619,7 @@ export function TopBar(): React.JSX.Element {
             }
             disabled={!lib && !checker}
             spellCheck={false}
+            aria-label={checker ? 'Search saved checks' : 'Search'}
             className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint"
           />
           {checker && gq ? (

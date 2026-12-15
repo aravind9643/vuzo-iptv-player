@@ -12,6 +12,7 @@ import {
 } from 'radix-ui'
 import {
   memo,
+  useContext,
   useEffect,
   useId,
   useState,
@@ -19,6 +20,7 @@ import {
   type ReactElement,
   type ReactNode
 } from 'react'
+import { LabelledBy } from './labelled'
 import { spring } from '../lib/motion'
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -87,20 +89,26 @@ export function Seg<T extends string>({
   onChange,
   options,
   full,
-  size = 'md'
+  size = 'md',
+  label
 }: {
   value: T
   onChange: (v: T) => void
   options: { v: T; label: ReactNode; title?: string; disabled?: boolean }[]
   full?: boolean
   size?: 'sm' | 'md'
+  /** what the choice is about, for screen readers */
+  label?: string
 }): React.JSX.Element {
   const id = useId()
+  const by = useContext(LabelledBy)
   return (
     <ToggleGroup.Root
       type="single"
       value={value}
       onValueChange={(v) => v && onChange(v as T)}
+      aria-label={label}
+      aria-labelledby={label ? undefined : by}
       className={clsx(
         'relative inline-flex gap-0.5 rounded-xl border border-line bg-[var(--surface-2)] p-1',
         full && 'flex w-full'
@@ -143,11 +151,13 @@ export function Switch({
   onChange: (v: boolean) => void
   label?: ReactNode
 }): React.JSX.Element {
+  const by = useContext(LabelledBy)
   return (
     <label className="inline-flex cursor-pointer items-center gap-2.5 text-[13px]">
       <SwitchP.Root
         checked={checked}
         onCheckedChange={onChange}
+        aria-labelledby={label ? undefined : by}
         className="group relative h-[24px] w-[42px] flex-none rounded-full outline-none ring-1 ring-[var(--line-2)] transition-[background-color,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-[var(--accent-line)] data-[state=checked]:bg-[var(--accent)] data-[state=checked]:ring-transparent data-[state=unchecked]:bg-[var(--surface-3)]"
       >
         <SwitchP.Thumb className="block h-[18px] w-[18px] translate-x-[3px] rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,.35)] transition-[transform,width] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-active:w-[22px] data-[state=checked]:translate-x-[21px] group-active:data-[state=checked]:translate-x-[17px]" />

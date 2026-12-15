@@ -15,6 +15,7 @@ export function AppearanceSection({ flash, flashKey }: Flash): React.JSX.Element
     <Section id="appearance" title="Appearance">
       <Row label="Theme" find="dark light mode" saved={flashKey === 'theme'}>
         <Seg
+          label="Theme"
           size="sm"
           value={a.theme}
           onChange={(theme) => set('theme', { theme })}

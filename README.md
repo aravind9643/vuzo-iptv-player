@@ -46,18 +46,18 @@ The **Link checker** tests links without opening them in the player:
 
 Press `?` in the app for the full list. The most used keys:
 
-| Key                 | Does                                    |
-| ------------------- | --------------------------------------- |
-| `Ctrl` `K`          | Find anything, run a command            |
-| `/`                 | Search this section                     |
-| `D` `L` `G` `M` `S` | Home, Live TV, TV guide, Movies, Series |
-| `↑` `↓` `←` `→`     | Move through categories and channels    |
-| `Enter`             | Watch the selected channel              |
-| `Space`             | Play / pause                            |
-| `F`                 | Full screen (while playing)             |
-| `[` `]`             | Previous / next channel or episode      |
-| `0`–`9`             | Jump to a channel number                |
-| `T`                 | Theater mode in Live TV                 |
+| Key                 | Does                                          |
+| ------------------- | --------------------------------------------- |
+| `Ctrl` `K`          | Find anything, run a command                  |
+| `/`                 | Search this section                           |
+| `D` `L` `G` `M` `S` | Home, Live TV, TV guide, Movies, Series       |
+| `↑` `↓` `←` `→`     | Move through categories, channels and posters |
+| `Enter`             | Watch the selected channel, open a film       |
+| `Space`             | Play / pause                                  |
+| `F`                 | Full screen (while playing)                   |
+| `[` `]`             | Previous / next channel or episode            |
+| `0`–`9`             | Jump to a channel number                      |
+| `T`                 | Theater mode in Live TV                       |
 
 ## Your data
 

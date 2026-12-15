@@ -4,8 +4,9 @@
   "productName": "Vuzo IPTV Player",
   "description": "Live TV, films and series, and which of your links work",
   "main": "./out/main/index.js",
-  "author": "example.com",
-  "homepage": "https://electron-vite.org",
+  "author": "Aravind Merugu",
+  "license": "MIT",
+  "homepage": "https://github.com/aravind9643/vuzo-iptv-player",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",

@@ -38,7 +38,7 @@ import { openSource, player, usePlayer } from '../lib/player'
 import { setState, useStore, type View } from '../lib/store'
 import { restartToUpdate, useUpdate } from '../lib/update'
 import { useOnline } from '../lib/online'
-import { kindLabel, unit } from './kinds'
+import { kindLabel, kindOrSource, unit } from './kinds'
 import { go, goBack, SECTION_OF, TITLES } from './nav'
 
 type NavDef = {
@@ -166,7 +166,8 @@ export function Sidebar(): React.JSX.Element {
         className={clsx(
           'group/side absolute inset-y-0 left-0 flex flex-col border-r border-line bg-[var(--sidebar)] transition-[width,box-shadow] duration-200 ease-out',
           slim ? 'w-[68px]' : 'w-[240px]',
-          peek && 'shadow-[16px_0_40px_-16px_rgba(0,0,0,.55)]'
+          // floating over the page while it peeks: a clear edge in both themes
+          peek && 'border-[var(--line-2)] shadow-[24px_0_60px_-24px_rgba(0,0,0,.9)]'
         )}
       >
         {/* brand */}
@@ -334,9 +335,9 @@ export function PlaylistMark({
       <span
         className={clsx(
           'grid h-full w-full place-items-center rounded-[inherit] font-semibold',
-          title ? 'text-white/90' : 'bg-[var(--surface-3)] text-muted'
+          title ? 'pmark' : 'bg-[var(--surface-3)] text-muted'
         )}
-        style={title ? { background: `hsl(${h} 30% 28%)` } : undefined}
+        style={title ? ({ '--h': h } as React.CSSProperties) : undefined}
       >
         {title ? initials(title) : <Plus size={15} />}
       </span>
@@ -441,7 +442,7 @@ function Switcher({ slim, close }: { slim: boolean; close: () => void }): React.
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium">{s.title}</span>
                 <span className="block truncate text-[11px] text-faint">
-                  {kindLabel(s.kind)}
+                  {kindOrSource(s, sorted)}
                   {s.count ? ` · ${s.count.toLocaleString()} ${unit(s)}` : ''}
                 </span>
               </span>

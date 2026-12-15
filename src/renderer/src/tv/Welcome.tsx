@@ -21,6 +21,7 @@ import { ADD_TYPES, isUrl, origin, withScheme, xtreamSource } from './addSources
 import { detect } from '../../../shared/detect'
 import { go } from './nav'
 import { Logo, PlaylistMark } from './Shell'
+import { SAMPLE, SAMPLE_NAME } from './sample'
 
 /** No playlist open: first-run welcome, or the saved playlists to pick from. */
 export function Welcome(): React.JSX.Element {
@@ -80,6 +81,23 @@ export function Welcome(): React.JSX.Element {
             </motion.button>
           ))}
         </div>
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.35 }}
+          className="mx-auto mt-10 flex max-w-[640px] items-center gap-4 rounded-2xl border border-dashed border-[var(--line-2)] px-5 py-4"
+        >
+          <span className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-[var(--accent-soft)] text-accent">
+            <Play size={17} fill="currentColor" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13.5px] font-semibold">No playlist yet?</span>
+            <span className="block text-[12.5px] text-muted">
+              Try the app with four free test streams, and remove them whenever you like.
+            </span>
+          </span>
+          <Button onClick={() => void openSource(SAMPLE, false, SAMPLE_NAME)}>Try it</Button>
+        </motion.div>
         <p className="mt-8 text-center text-[12px] text-faint">
           To test links without adding them, use the{' '}
           <button onClick={() => go('check')} className="text-accent hover:underline">

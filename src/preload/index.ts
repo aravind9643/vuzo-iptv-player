@@ -169,7 +169,11 @@ const api = {
     /** returns where it was saved, or '' */
     saveBackup: (text: string): Promise<string> => ipcRenderer.invoke('app:saveBackup', text),
     /** the chosen backup's text, or '' */
-    openBackup: (): Promise<string> => ipcRenderer.invoke('app:openBackup')
+    openBackup: (): Promise<string> => ipcRenderer.invoke('app:openBackup'),
+    /** a playlist file the app was started with (Explorer, Finder, "Open with"), once */
+    startFile: (): Promise<string> => ipcRenderer.invoke('app:startFile'),
+    /** a playlist file opened from the system while the app runs */
+    onOpenFile: (cb: (path: string) => void): Off => on('app:openFile', cb)
   },
   /** encrypt and decrypt saved logins with the system key store (sync: read before first paint) */
   secret: {

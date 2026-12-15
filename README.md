@@ -16,6 +16,7 @@ The app isn't signed with a paid certificate yet, so Windows and macOS ask you t
 
 ## Watch
 
+- **Add a playlist** from a link, an Xtream or Stalker login, pasted text, or a file. Drop an `.m3u` or `.m3u8` file anywhere on the window, or open one from Explorer or Finder with **Open with › Vuzo IPTV Player**.
 - **Home**: a featured title, Continue watching, Recently watched and picks from your playlist.
 - **Live TV**: channels by category, with long category lists grouped under headings.
   - The first click on a channel shows what's on now and next; a second click or Enter plays it.

@@ -14,11 +14,21 @@ asarUnpack:
 win:
   executableName: Vuzo
 nsis:
-  artifactName: Vuzo-IPTV-Player-${version}-setup.${ext}
+  artifactName: Vuzo-IPTV-Player-${version}-windows-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
+  # Intel and Apple Silicon builds, each its own .dmg
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  # No Apple Developer ID: ad-hoc sign so it starts on Apple Silicon.
+  # Hardened runtime is off, as ad-hoc signing needs that.
+  identity: '-'
+  hardenedRuntime: false
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     - NSCameraUsageDescription: Vuzo IPTV Player needs access to the device's camera.
@@ -27,17 +37,19 @@ mac:
     - NSDownloadsFolderUsageDescription: Vuzo IPTV Player needs access to the user's Downloads folder.
   notarize: false
 dmg:
-  artifactName: Vuzo-IPTV-Player-${version}.${ext}
+  artifactName: Vuzo-IPTV-Player-${version}-mac-${arch}.${ext}
 linux:
   target:
     - AppImage
-    - snap
     - deb
   maintainer: Aravind Merugu
-  category: Utility
+  category: AudioVideo
 appImage:
-  artifactName: Vuzo-IPTV-Player-${version}.${ext}
+  artifactName: Vuzo-IPTV-Player-${version}-linux-${arch}.${ext}
+deb:
+  artifactName: Vuzo-IPTV-Player-${version}-linux-${arch}.${ext}
 npmRebuild: false
 publish:
-  provider: generic
-  url: https://example.com/auto-updates
+  provider: github
+  owner: aravind9643
+  repo: vuzo-iptv-player

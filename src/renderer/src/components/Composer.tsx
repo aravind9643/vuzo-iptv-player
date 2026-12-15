@@ -176,6 +176,7 @@ export function Composer(): React.JSX.Element {
           <div className="relative px-3">
             <textarea
               id="check-input"
+              aria-label="Links to check"
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
@@ -321,6 +322,7 @@ export function Composer(): React.JSX.Element {
                   <div>
                     <div className="mb-2 text-[12px] font-medium text-muted">Test at most</div>
                     <Seg
+                      label="Test at most"
                       size="sm"
                       value={String(opts.limit)}
                       onChange={(v) => setState({ opts: { ...opts, limit: +v } })}

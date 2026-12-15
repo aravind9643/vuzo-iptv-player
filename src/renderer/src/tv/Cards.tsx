@@ -117,10 +117,10 @@ export function Shelf({
           </button>
         )}
         <div className="flex gap-1 opacity-0 transition-opacity group-hover/shelf:opacity-100">
-          <ArrowBtn disabled={!edge.l} onClick={() => page(-1)}>
+          <ArrowBtn disabled={!edge.l} onClick={() => page(-1)} label="Scroll back">
             <ChevronLeft size={16} />
           </ArrowBtn>
-          <ArrowBtn disabled={!edge.r} onClick={() => page(1)}>
+          <ArrowBtn disabled={!edge.r} onClick={() => page(1)} label="Scroll on">
             <ChevronRight size={16} />
           </ArrowBtn>
         </div>
@@ -138,9 +138,11 @@ export function Shelf({
 function ArrowBtn({
   disabled,
   onClick,
+  label,
   children
 }: {
   disabled: boolean
+  label: string
   onClick: () => void
   children: React.ReactNode
 }): React.JSX.Element {
@@ -148,6 +150,7 @@ function ArrowBtn({
     <button
       disabled={disabled}
       onClick={onClick}
+      aria-label={label}
       className="grid h-7 w-7 place-items-center rounded-full border border-line bg-[var(--surface)] text-muted transition hover:text-[var(--text)] disabled:opacity-30"
     >
       {children}
@@ -167,7 +170,11 @@ export const Poster = memo(function Poster({
   const isSeries = section === 'series' && !item.url
   return (
     <div className="group relative flex-none" style={{ width: width ?? '100%' }}>
-      <button onClick={() => openItem(item, section)} className="lift block w-full text-left">
+      <button
+        data-nav
+        onClick={() => openItem(item, section)}
+        className="lift block w-full text-left"
+      >
         <div className="relative aspect-[2/3] overflow-hidden rounded-[14px] bg-[var(--surface-2)] shadow-[0_14px_30px_-18px_rgba(0,0,0,.8)] ring-1 ring-[var(--line)] transition-shadow group-hover:shadow-[0_22px_40px_-18px_rgba(0,0,0,.9)] group-hover:ring-[var(--accent-line)]">
           <Img
             src={item.logo}
@@ -204,7 +211,9 @@ export const Poster = memo(function Poster({
         onClick={() => toggleFav(item)}
         className={clsx(
           'press absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/60 transition-opacity',
-          fav ? 'text-pink-400' : 'text-white opacity-0 group-hover:opacity-100'
+          fav
+            ? 'text-pink-400'
+            : 'text-white opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100'
         )}
       >
         <Heart size={13} fill={fav ? 'currentColor' : 'none'} />

@@ -1,8 +1,9 @@
 import { Check } from 'lucide-react'
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
-import { useContext, useState } from 'react'
+import { useContext, useId, useState } from 'react'
 import { termTest } from '../../lib/format'
+import { LabelledBy } from '../labelled'
 import { Button } from '../ui'
 import { Find } from './find'
 
@@ -54,6 +55,7 @@ export function Row({
   children?: React.ReactNode
 }): React.JSX.Element | null {
   const q = useContext(Find)
+  const id = useId()
   const text = `${typeof label === 'string' ? label : ''} ${typeof sub === 'string' ? sub : ''} ${find}`
   if (q && !termTest(q)(text)) return null
   return (
@@ -63,7 +65,7 @@ export function Row({
     >
       <div className="min-w-[220px] flex-1">
         <div className="flex items-center gap-2 text-[13.5px] font-medium">
-          {label}
+          <span id={id}>{label}</span>
           <AnimatePresence>
             {saved && (
               <motion.span
@@ -79,7 +81,11 @@ export function Row({
         </div>
         {sub && <div className="mt-0.5 text-[12.5px] leading-snug text-muted">{sub}</div>}
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      {children && (
+        <LabelledBy.Provider value={id}>
+          <div className="flex flex-wrap items-center gap-2">{children}</div>
+        </LabelledBy.Provider>
+      )}
     </div>
   )
 }

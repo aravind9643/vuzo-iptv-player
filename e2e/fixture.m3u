@@ -1,0 +1,9 @@
+#EXTM3U
+#EXTINF:-1 tvg-chno="1" group-title="News",Smoke News One
+http://127.0.0.1:9/news-1.ts
+#EXTINF:-1 tvg-chno="2" group-title="News",Smoke News Two
+http://127.0.0.1:9/news-2.ts
+#EXTINF:-1 tvg-chno="3" group-title="UK | Sports",Smoke Sports
+http://127.0.0.1:9/sports.ts
+#EXTINF:-1 tvg-chno="4" group-title="UK | Movies",Smoke Cinema
+http://127.0.0.1:9/cinema.ts

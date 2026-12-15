@@ -171,6 +171,12 @@ const api = {
     /** the chosen backup's text, or '' */
     openBackup: (): Promise<string> => ipcRenderer.invoke('app:openBackup')
   },
+  /** encrypt and decrypt saved logins with the system key store (sync: read before first paint) */
+  secret: {
+    seal: (text: string): string => ipcRenderer.sendSync('secret:seal', text),
+    /** null when it can't be decrypted on this computer */
+    open: (text: string): string | null => ipcRenderer.sendSync('secret:open', text)
+  },
   update: {
     get: (): Promise<UpdateState> => ipcRenderer.invoke('update:get'),
     check: (): Promise<UpdateState> => ipcRenderer.invoke('update:check'),

@@ -1,4 +1,5 @@
 import { createStore } from './store'
+import { readSecret, writeSecret } from './vault'
 
 export interface Settings {
   /** what plays a stream when you pick it */
@@ -27,7 +28,8 @@ const DEFAULTS: Settings = {
 }
 let saved: Partial<Settings> = {}
 try {
-  saved = JSON.parse(localStorage.getItem('settings') ?? '{}')
+  // settings hold the TMDB key: encrypted
+  saved = JSON.parse(readSecret('settings') ?? '{}')
 } catch {
   /* defaults */
 }
@@ -39,7 +41,7 @@ export const useSettings = settings.use
 export function setSettings(patch: Partial<Settings>): void {
   settings.set(patch)
   const { unlocked: _u, ...keep } = settings.get() // eslint-disable-line @typescript-eslint/no-unused-vars
-  localStorage.setItem('settings', JSON.stringify(keep))
+  writeSecret('settings', JSON.stringify(keep))
 }
 
 export async function hashPin(pin: string): Promise<string> {

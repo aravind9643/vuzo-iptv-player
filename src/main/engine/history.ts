@@ -1,11 +1,15 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { PLAIN, type Codec } from '../../shared/sealed'
 import type { HistoryKind, HistoryMeta } from '../../shared/types'
 
 /** Finished checks, one JSON file each (+ a small .meta.json for the list), in the app's data folder. */
 export class History {
-  constructor(private dir: string) {}
+  constructor(
+    private dir: string,
+    private codec: Codec = PLAIN
+  ) {}
 
   async save(
     kind: HistoryKind,
@@ -29,8 +33,14 @@ export class History {
     }
     try {
       await fs.mkdir(this.dir, { recursive: true })
-      await fs.writeFile(path.join(this.dir, `${id}.json`), JSON.stringify({ ...meta, ...record }))
-      await fs.writeFile(path.join(this.dir, `${id}.meta.json`), JSON.stringify(meta))
+      await fs.writeFile(
+        path.join(this.dir, `${id}.json`),
+        this.codec.encode(JSON.stringify({ ...meta, ...record }))
+      )
+      await fs.writeFile(
+        path.join(this.dir, `${id}.meta.json`),
+        this.codec.encode(JSON.stringify(meta))
+      )
     } catch (e) {
       console.error('Could not save history:', e)
     }
@@ -50,7 +60,7 @@ export class History {
     const out: HistoryMeta[] = []
     for (const n of names) {
       try {
-        out.push(JSON.parse(await fs.readFile(path.join(this.dir, n), 'utf8')))
+        out.push(JSON.parse(this.codec.decode(await fs.readFile(path.join(this.dir, n), 'utf8'))))
       } catch {
         /* skip broken */
       }
@@ -61,7 +71,9 @@ export class History {
   async get(id: string): Promise<(HistoryMeta & Record<string, unknown>) | null> {
     if (!/^[\w-]+$/.test(id)) return null
     try {
-      return JSON.parse(await fs.readFile(path.join(this.dir, `${id}.json`), 'utf8'))
+      return JSON.parse(
+        this.codec.decode(await fs.readFile(path.join(this.dir, `${id}.json`), 'utf8'))
+      )
     } catch {
       return null
     }
@@ -72,7 +84,7 @@ export class History {
     const rec = await this.get(id)
     if (!rec) return
     change(rec)
-    await fs.writeFile(path.join(this.dir, `${id}.json`), JSON.stringify(rec))
+    await fs.writeFile(path.join(this.dir, `${id}.json`), this.codec.encode(JSON.stringify(rec)))
   }
 
   async remove(id?: string): Promise<number> {

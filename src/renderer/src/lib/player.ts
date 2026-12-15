@@ -10,6 +10,7 @@ import type {
 import { ask } from './confirm'
 import { createStore, getState, setState, toast } from './store'
 import { locked, settings } from './settings'
+import { readSecret, SECRET_KEYS, writeSecret } from './vault'
 
 export interface Playing {
   item: PItem
@@ -56,14 +57,20 @@ export interface Opening {
   reload?: boolean
 }
 
+// saved playlists hold logins, so they go through the vault (encrypted)
 const load = <T>(k: string, d: T): T => {
   try {
-    return JSON.parse(localStorage.getItem(k) ?? '') as T
+    return JSON.parse(
+      (SECRET_KEYS.includes(k) ? readSecret(k) : localStorage.getItem(k)) ?? ''
+    ) as T
   } catch {
     return d
   }
 }
-const save = (k: string, v: unknown): void => localStorage.setItem(k, JSON.stringify(v))
+const save = (k: string, v: unknown): void =>
+  SECRET_KEYS.includes(k)
+    ? writeSecret(k, JSON.stringify(v))
+    : localStorage.setItem(k, JSON.stringify(v))
 
 export const player = createStore({
   source: '',

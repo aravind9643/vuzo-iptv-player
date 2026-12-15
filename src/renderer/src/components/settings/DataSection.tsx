@@ -7,6 +7,7 @@ import { setState, toast } from '../../lib/store'
 import { sizeText } from '../../tv/addSources'
 import { Button } from '../ui'
 import { Section, Row } from './parts'
+import { readSecret, SECRET_KEYS } from '../../lib/vault'
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`
@@ -41,7 +42,10 @@ export function DataSection(): React.JSX.Element {
 
   const backup = async (): Promise<void> => {
     const data: Record<string, string> = {}
-    for (const k of Object.keys(localStorage)) data[k] = localStorage.getItem(k) ?? ''
+    // logins are saved encrypted with this computer's key: the backup carries them readable, so it
+    // restores on another computer (the Restore re-encrypts them)
+    for (const k of Object.keys(localStorage))
+      data[k] = (SECRET_KEYS.includes(k) ? readSecret(k) : localStorage.getItem(k)) ?? ''
     const text = JSON.stringify({
       app: BACKUP_TAG,
       version: 1,

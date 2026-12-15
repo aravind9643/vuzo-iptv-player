@@ -74,9 +74,20 @@ npm run typecheck
 npm run lint
 ```
 
-Installers are built only by GitHub Actions, on Windows, macOS and Linux machines. To publish a release, set the new `version` in `package.json`, commit it, then push a matching tag:
+### Branches
+
+`main` holds code that is released or ready to release, and is protected: nothing is pushed to it directly.
+
+1. Start each change on its own branch from `main`: `feature/…` for something new, `fix/…` for a bug, `chore/…` for upkeep.
+2. Push the branch and open a pull request into `main`.
+3. The CI workflow (`.github/workflows/ci.yml`) type-checks, tests and bundles it. Merge once it passes; the branch is then deleted.
+
+### Releases
+
+Installers are built only by GitHub Actions, on Windows, macOS and Linux machines. To publish a release, set the new `version` in `package.json` through a pull request, then tag `main` once it's merged:
 
 ```bash
+git switch main && git pull
 git tag v1.0.1
 git push origin v1.0.1
 ```

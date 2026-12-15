@@ -71,6 +71,7 @@ Made with Electron, React, TypeScript, Tailwind and Motion.
 npm install
 npm run dev          # run with hot reload
 npm test             # engine tests (vitest)
+npm run test:ui      # opens the bundled app and checks its screens (run `npx electron-vite build` first)
 npm run typecheck
 npm run lint
 ```
@@ -80,8 +81,8 @@ npm run lint
 `main` holds code that is released or ready to release, and is protected: nothing is pushed to it directly.
 
 1. Start each change on its own branch from `main`: `feature/…` for something new, `fix/…` for a bug, `chore/…` for upkeep.
-2. Push the branch and open a pull request into `main`.
-3. The CI workflow (`.github/workflows/ci.yml`) type-checks, tests and bundles it. Merge once it passes; the branch is then deleted.
+2. Push the branch and open a pull request into `main`. Give it a label (`feature`, `fix`, `accessibility`, `security` or `chore`): release notes are grouped by these (`.github/release.yml`).
+3. The CI workflow (`.github/workflows/ci.yml`) type-checks, lints, tests and bundles it, then opens the app and checks its main screens (`e2e/smoke.mjs`). Merge once it passes; the branch is then deleted.
 
 ### Releases
 

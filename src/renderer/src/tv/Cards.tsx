@@ -1,11 +1,12 @@
 import { ChevronLeft, ChevronRight, Heart, Layers, Play, Radio, Star, Tv } from 'lucide-react'
 import clsx from 'clsx'
 import { memo, useEffect, useRef, useState } from 'react'
-import type { PItem } from '../../../shared/types'
+import type { PItem, PSeries } from '../../../shared/types'
 import { Img } from '../components/ui'
 import { programmes, span, useGuideVersion, want } from '../lib/guide'
 import { hm, useNow } from '../lib/hooks'
 import { toggleFav, usePlayer, type Progress } from '../lib/player'
+import { seasonsOf, useSeriesInfo } from '../lib/seriesInfo'
 import { openItem, resumeItem } from './actions'
 
 export type { Entry } from './actions'
@@ -173,8 +174,21 @@ export const Poster = memo(function Poster({
 }: Entry & { width?: number; fav?: boolean; progress?: number }): React.JSX.Element {
   const rating = Number(item.rating || 0)
   const isSeries = section === 'series' && !item.url
+  // a series shows its seasons on hover: asked for after a short pause, so a sweep of the
+  // mouse over the grid doesn't ask the server about every poster it crosses
+  const [hot, setHot] = useState(false)
+  const pause = useRef(0)
+  const info = useSeriesInfo(isSeries ? item : null, hot)
+  const hover = isSeries
+    ? {
+        onPointerEnter: () => void (pause.current = window.setTimeout(() => setHot(true), 250)),
+        onPointerLeave: () => clearTimeout(pause.current),
+        onFocus: () => setHot(true)
+      }
+    : {}
+  useEffect(() => () => clearTimeout(pause.current), [])
   return (
-    <div className="group relative flex-none" style={{ width: width ?? '100%' }}>
+    <div className="group relative flex-none" style={{ width: width ?? '100%' }} {...hover}>
       <button
         data-nav
         onClick={() => openItem(item, section)}
@@ -187,7 +201,12 @@ export const Poster = memo(function Poster({
             fallback={<PosterFallback item={item} section={section} />}
           />
           <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-          <span className="absolute bottom-3 left-3 grid h-10 w-10 translate-y-2 place-items-center rounded-full bg-white text-black opacity-0 shadow-lg transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
+          <span
+            className={clsx(
+              'absolute bottom-3 left-3 grid h-10 w-10 translate-y-2 place-items-center rounded-full bg-white text-black opacity-0 shadow-lg transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100',
+              info && 'hidden'
+            )}
+          >
             {isSeries ? (
               <Layers size={17} />
             ) : (
@@ -211,6 +230,7 @@ export const Poster = memo(function Poster({
           {[item.year, item.group].filter(Boolean).join(' · ') || (isSeries ? 'Series' : 'Movie')}
         </div>
       </button>
+      {info && <Seasons item={item} info={info} />}
       <button
         title={fav ? 'Remove from favourites' : 'Add to favourites'}
         onClick={() => toggleFav(item)}
@@ -226,6 +246,43 @@ export const Poster = memo(function Poster({
     </div>
   )
 })
+
+/** Season chips over a series poster: each opens the series at that season. */
+function Seasons({ item, info }: { item: PItem; info: PSeries }): React.JSX.Element {
+  const all = seasonsOf(info)
+  const shown = all.length > 8 ? all.slice(0, 7) : all
+  const chip =
+    'pointer-events-auto h-6 rounded-full bg-black/65 px-2 text-[11px] font-semibold text-white backdrop-blur transition-colors hover:bg-white hover:text-black focus-visible:bg-white focus-visible:text-black'
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-[2/3] translate-y-1 flex-col justify-end bg-gradient-to-t from-black/85 via-black/45 via-35% to-transparent to-70% p-2.5 opacity-0 transition-all duration-300 group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100">
+      <div className="mb-1.5 text-[11px] font-medium text-white/85">
+        {all.length} season{all.length === 1 ? '' : 's'} · {info.episodes.length} episode
+        {info.episodes.length === 1 ? '' : 's'}
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {shown.map((n) => (
+          <button
+            key={n}
+            aria-label={`Season ${n}`}
+            onClick={() => openItem(item, 'series', n)}
+            className={chip}
+          >
+            S{n}
+          </button>
+        ))}
+        {shown.length < all.length && (
+          <button
+            aria-label="All seasons"
+            onClick={() => openItem(item, 'series')}
+            className={chip}
+          >
+            +{all.length - shown.length}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
 
 function PosterFallback({ item, section }: Entry): React.JSX.Element {
   let h = 0

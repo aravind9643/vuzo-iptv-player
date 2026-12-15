@@ -23,7 +23,7 @@ The app isn't signed with a paid certificate yet, so Windows and macOS ask you t
 - **TV guide**: an XMLTV timeline from the provider (Xtream `xmltv.php` or the playlist's `url-tvg`) or from a file on your computer. Xtream channels that keep an archive can be replayed (catch-up).
 - **Movies and Series**: poster grids, film details from TMDB (with your own free key) and series episodes, with resume.
 - **Favourites and Watch history** across all your playlists.
-- **Player**: HLS, MPEG-TS and video files, switching engine automatically when one fails. Includes picture-in-picture, full screen, aspect modes, stream info, and opening the stream in VLC or MPV when they're installed.
+- **Player**: HLS, MPEG-TS and video files, switching engine automatically when one fails. Includes subtitles (from the stream or an `.srt`/`.vtt` file), a sleep timer, media keys and the system's media controls, picture-in-picture, full screen, aspect modes, stream info, and opening the stream in VLC or MPV when they're installed. When the network drops, the app says so and restarts the stream once it's back.
 - **Downloads**: save films and episodes to your Downloads folder.
 - **Find anything** with Ctrl+K: any channel, film, series or command.
 - **Settings**: appearance, a PIN lock for chosen categories, and a backup of all your playlists and settings to one file.

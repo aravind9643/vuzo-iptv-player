@@ -22,8 +22,24 @@ import { HealthJob } from './engine/health'
 import { LibCache } from './engine/libcache'
 import { registerAppData, startLog } from './appData'
 import { registerUpdater } from './updater'
+import { registerSecure, seal, sealOldFiles, unseal } from './secure'
+import { keepBounds, savedBounds } from './windowState'
 import { ownName } from '../shared/playlistName'
 import { APP_NAME, OLD_NAME } from '../shared/brand'
+import type { Codec } from '../shared/sealed'
+
+/** Saved checks, cached playlists and the downloads list hold logins: keep them encrypted on disk. */
+const sealed: Codec = { encode: seal, decode: unseal }
+
+/** Only web pages go to the browser: never file:, or links that start other programs. */
+function webUrl(u: unknown): string | null {
+  try {
+    const x = new URL(String(u))
+    return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : null
+  } catch {
+    return null
+  }
+}
 
 /** Downloads › Vuzo IPTV Player, or the folder the old name made if there is one. */
 function downloadDir(): string {
@@ -32,8 +48,8 @@ function downloadDir(): string {
 }
 
 let win: BrowserWindow | null = null
-const history = new History(join(app.getPath('userData'), 'history'))
-const libCache = new LibCache(join(app.getPath('userData'), 'playlists'))
+const history = new History(join(app.getPath('userData'), 'history'), sealed)
+const libCache = new LibCache(join(app.getPath('userData'), 'playlists'), sealed)
 const batches = new Map<string, Batch>()
 const streams = new Map<string, StreamJob>()
 const checks = new Map<string, HealthJob>()
@@ -52,9 +68,11 @@ setInterval(() => {
 }, 10 * 60_000)
 
 function createWindow(): void {
+  const last = savedBounds()
   win = new BrowserWindow({
-    width: 1320,
-    height: 880,
+    width: last.width ?? 1320,
+    height: last.height ?? 880,
+    ...(last.x !== undefined && last.y !== undefined ? { x: last.x, y: last.y } : {}),
     minWidth: 980,
     minHeight: 640,
     show: false,
@@ -62,14 +80,21 @@ function createWindow(): void {
     backgroundColor: '#0a0c12',
     titleBarStyle: 'hidden',
     ...(process.platform === 'linux' ? { icon } : {}),
-    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false }
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: true }
   })
+  if (last.maximized) win.maximize()
+  keepBounds(win)
   win.on('ready-to-show', () => win?.show())
   win.on('maximize', () => send('win:state', { maximized: true }))
   win.on('unmaximize', () => send('win:state', { maximized: false }))
   win.webContents.setWindowOpenHandler((d) => {
-    shell.openExternal(d.url)
+    const url = webUrl(d.url)
+    if (url) void shell.openExternal(url)
     return { action: 'deny' }
+  })
+  // the app never moves away from its own page
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win?.webContents.getURL()) e.preventDefault()
   })
   if (is.dev && process.env['ELECTRON_RENDERER_URL'])
     win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -219,7 +244,10 @@ function registerIpc(): void {
   // playlists
   ipcMain.handle('playlist:build', (_e, req: PlaylistRequest) => buildPlaylist(req, localBase()))
   ipcMain.handle('file:save', (_e, a: { name: string; text: string }) => saveFile(a.name, a.text))
-  ipcMain.handle('open:external', (_e, url: string) => shell.openExternal(url))
+  ipcMain.handle('open:external', (_e, url: string) => {
+    const ok = webUrl(url)
+    return ok ? shell.openExternal(ok) : undefined
+  })
 
   // player
   // saved playlists open from the copy on disk; only a manual reload (fresh) asks the server
@@ -254,7 +282,8 @@ function registerIpc(): void {
   const downloads = new Downloads(
     downloadDir,
     (list) => send('dl:progress', list),
-    join(app.getPath('userData'), 'downloads.json')
+    join(app.getPath('userData'), 'downloads.json'),
+    sealed
   )
   ipcMain.handle('dl:list', () => downloads.all())
   ipcMain.handle('dl:add', (_e, a: { url: string; name: string }) => downloads.add(a.url, a.name))
@@ -263,13 +292,18 @@ function registerIpc(): void {
   ipcMain.handle('dl:remove', (_e, a: { id: string; file: boolean }) =>
     downloads.remove(a.id, a.file)
   )
-  ipcMain.handle('dl:show', (_e, file: string) => shell.showItemInFolder(file))
+  // only files the app downloaded itself
+  ipcMain.handle('dl:show', (_e, file: string) => {
+    if (downloads.owns(file)) shell.showItemInFolder(file)
+  })
   ipcMain.handle('dl:folder', async () => {
     const dir = downloadDir()
     await fs.mkdir(dir, { recursive: true })
     return shell.openPath(dir)
   })
-  ipcMain.handle('dl:open', (_e, file: string) => shell.openPath(file))
+  ipcMain.handle('dl:open', (_e, file: string) =>
+    downloads.owns(file) ? shell.openPath(file) : 'Not a download of this app'
+  )
   ipcMain.handle('player:pickM3u', async () => {
     const r = await dialog.showOpenDialog(win!, {
       title: 'Choose a playlist',
@@ -374,7 +408,19 @@ async function saveFile(name: string, text: string): Promise<{ saved?: string; e
 }
 
 startLog()
+
+// one copy at a time: a second start brings the open window forward instead
+const first = app.requestSingleInstanceLock()
+if (!first) app.quit()
+app.on('second-instance', () => {
+  if (!win || win.isDestroyed()) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+})
+
 app.whenReady().then(async () => {
+  if (!first) return
   electronApp.setAppUserModelId('com.aravind.vuzo')
   app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
   await startLocalServer()
@@ -382,6 +428,11 @@ app.whenReady().then(async () => {
   registerIpc()
   registerAppData()
   registerUpdater()
+  registerSecure()
+  void sealOldFiles(
+    [join(app.getPath('userData'), 'playlists'), join(app.getPath('userData'), 'history')],
+    [join(app.getPath('userData'), 'downloads.json')]
+  ).then((n) => n && console.warn(`[secure] encrypted ${n} older files`))
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

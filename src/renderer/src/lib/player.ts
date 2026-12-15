@@ -103,6 +103,8 @@ export const player = createStore({
     link?: string
     /** open the edit form on this field */
     focus?: 'guide'
+    /** a playlist file to add (dropped on the window or opened from the system) */
+    path?: string
   },
   /** the keyboard shortcuts sheet */
   help: false,

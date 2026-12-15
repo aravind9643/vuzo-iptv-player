@@ -11,6 +11,13 @@ files:
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
 asarUnpack:
   - resources/**
+# lets the system open .m3u / .m3u8 files with the app ("Open with", or double-click if chosen as default)
+fileAssociations:
+  - ext: [m3u, m3u8]
+    name: Playlist
+    description: M3U playlist
+    mimeType: audio/x-mpegurl
+    role: Viewer
 win:
   executableName: Vuzo
 nsis:

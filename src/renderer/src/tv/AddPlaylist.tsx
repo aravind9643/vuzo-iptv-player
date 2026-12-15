@@ -101,9 +101,11 @@ function fieldsOf(s: Saved): {
 
 function AddForm({ adding, onClose }: { adding: Adding; onClose: () => void }): React.JSX.Element {
   const edit = adding.edit
-  const init = edit
+  const init: ReturnType<typeof fieldsOf> = edit
     ? fieldsOf(edit)
-    : { step: adding.link ? 'link' : stepOf(adding.kind, adding.mode), link: adding.link }
+    : adding.path
+      ? { step: 'file' as AddStep, path: adding.path }
+      : { step: adding.link ? 'link' : stepOf(adding.kind, adding.mode), link: adding.link }
   const sources = usePlayer((s) => s.sources)
   const [step, setStep] = useState<AddStep>(init.step as AddStep)
   // each way of adding keeps its own fields

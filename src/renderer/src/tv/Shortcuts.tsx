@@ -49,6 +49,7 @@ const GROUPS: { title: string; keys: [string[], string][] }[] = [
       [['0–9'], 'Jump to a channel number'],
       [['T'], 'Theater mode in Live TV'],
       [['A'], 'Fit, fill or stretch'],
+      [['C'], 'Subtitles on / off'],
       [['I'], 'Stream info'],
       [['R'], 'Reload the stream']
     ]

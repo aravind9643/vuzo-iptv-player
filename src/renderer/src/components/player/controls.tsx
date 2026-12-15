@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
+import { Check } from 'lucide-react'
 import type { Track } from './engines'
 
 /** The player's round control buttons and its pop-up menus. */
@@ -35,7 +36,9 @@ export function Menu({
   icon,
   title,
   items,
-  pick
+  pick,
+  current,
+  badge
 }: {
   open: boolean
   onOpen: () => void
@@ -43,12 +46,21 @@ export function Menu({
   title: string
   items: Track[]
   pick: (i: number) => void
+  /** the item chosen now, marked with a tick */
+  current?: number
+  /** small text on the button, e.g. minutes left */
+  badge?: string
 }): React.JSX.Element {
   return (
     <div className="relative">
       <Ctl title={title} onClick={onOpen}>
         {icon}
       </Ctl>
+      {badge && (
+        <span className="tnum pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-white px-1 text-[9.5px] font-bold leading-[14px] text-black">
+          {badge}
+        </span>
+      )}
       <AnimatePresence>
         {open && (
           <motion.div
@@ -62,9 +74,12 @@ export function Menu({
               <button
                 key={t.id}
                 onClick={() => pick(t.id)}
-                className="block w-full rounded-lg px-3 py-1.5 text-left hover:bg-white/15"
+                aria-checked={current === undefined ? undefined : current === t.id}
+                role={current === undefined ? undefined : 'menuitemradio'}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left hover:bg-white/15"
               >
-                {t.name}
+                <span className="min-w-0 flex-1 truncate">{t.name}</span>
+                {current === t.id && <Check size={13} className="flex-none text-white/80" />}
               </button>
             ))}
           </motion.div>

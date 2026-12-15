@@ -32,7 +32,7 @@ import {
 import { useSettings } from '../lib/settings'
 import { getState } from '../lib/store'
 import { type Health, isOff, useHealth, useOffKey } from '../lib/health'
-import { ChannelLogo } from './Cards'
+import { ChannelLogo, LiveCard } from './Cards'
 import { Categories } from './Categories'
 import { HealthButtons, HealthDot, HealthProgress } from './Health'
 import { focusCol } from './listNav'
@@ -175,7 +175,7 @@ export function LiveView(): React.JSX.Element {
         ) : selItem ? (
           <Preview item={selItem} />
         ) : (
-          <Idle recent={recentLive} />
+          <Idle recent={recentLive} list={items} label={label} />
         )}
         {!theater && shown && (
           <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -200,38 +200,53 @@ export function LiveView(): React.JSX.Element {
   )
 }
 
-/** Nothing playing or picked: one panel, with the channels watched last. */
-function Idle({ recent }: { recent: PItem[] }): React.JSX.Element {
+/**
+ * Nothing playing or picked: what's on now, on the channels watched last and on the first ones
+ * of the list, each a click away from playing.
+ */
+function Idle({
+  recent,
+  list,
+  label
+}: {
+  recent: PItem[]
+  list: PItem[]
+  label: string
+}): React.JSX.Element {
+  const more = useMemo(() => {
+    const seen = new Set(recent.map((r) => r.id))
+    return list.filter((i) => !seen.has(i.id)).slice(0, Math.max(3, 9 - recent.length))
+  }, [recent, list])
   return (
-    <div className="card grid min-h-0 flex-1 place-items-center p-8">
-      <div className="max-w-[520px] text-center">
-        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--surface-2)] text-muted">
-          <Radio size={22} />
+    <div className="card min-h-0 flex-1 overflow-y-auto p-6">
+      <div className="flex items-center gap-3">
+        <div className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-[var(--surface-2)] text-muted">
+          <Radio size={19} />
         </div>
-        <div className="text-[15px] font-semibold">Pick a channel to start watching</div>
-        <div className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
-          Click a channel to see what’s on, and click it again to watch. You can also type its
-          number.
-        </div>
-        {recent.length > 0 && (
-          <div className="mt-7">
-            <div className="eyebrow mb-2.5 text-faint">Watched lately</div>
-            <div className="flex flex-wrap justify-center gap-2">
-              {recent.map((it) => (
-                <button
-                  key={it.id}
-                  onClick={() => void play(it, 'live')}
-                  className="press flex max-w-[220px] items-center gap-2 rounded-xl border border-line bg-[var(--surface)] py-1.5 pl-1.5 pr-3 text-left hover:border-[var(--line-2)] hover:bg-[var(--surface-2)]"
-                >
-                  <ChannelLogo item={it} className="h-8 w-8 rounded-lg" />
-                  <span className="truncate text-[12.5px] font-medium">{it.name}</span>
-                </button>
-              ))}
-            </div>
+        <div className="min-w-0">
+          <div className="text-[15px] font-semibold">Pick a channel to start watching</div>
+          <div className="text-[12.5px] text-muted">
+            Click a card to watch, or a channel in the list to see what’s on first. You can also
+            type its number.
           </div>
-        )}
+        </div>
       </div>
+      {recent.length > 0 && <Board title="Watched lately" items={recent} />}
+      {more.length > 0 && <Board title={`On now · ${label}`} items={more} />}
     </div>
+  )
+}
+
+function Board({ title, items }: { title: string; items: PItem[] }): React.JSX.Element {
+  return (
+    <section className="mt-6">
+      <h3 className="eyebrow mb-2.5 text-faint">{title}</h3>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
+        {items.map((it) => (
+          <LiveCard key={it.id} item={it} wide />
+        ))}
+      </div>
+    </section>
   )
 }
 

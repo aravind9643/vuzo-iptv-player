@@ -1,9 +1,8 @@
-# Runs on every pull request into main: main only takes changes that pass.
+# Runs on every pull request (stacked ones too): main only takes changes that pass.
 name: CI
 
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 

@@ -9,7 +9,7 @@ import { recordPlay } from '../lib/health'
 import { hm, useNow } from '../lib/hooks'
 import { download, player, saveProgress, siblingEpisode, step, usePlayer } from '../lib/player'
 import { toast, useStore } from '../lib/store'
-import { go } from './nav'
+import { go, TITLES } from './nav'
 
 /** The video area: what's playing, or an idle hint. */
 export function Screen({
@@ -244,20 +244,21 @@ export function NowNext({ item }: { item: PItem }): React.JSX.Element | null {
   )
 }
 
-/** Live TV keeps going in a corner while you browse the rest of the app. */
+/**
+ * What's playing keeps going in a corner while you browse the rest of the app: a channel outside
+ * Live TV and the guide, a film or episode outside its section.
+ */
 export function MiniPlayer(): React.JSX.Element | null {
   const view = useStore((s) => s.view)
   const playing = usePlayer((s) => s.playing)
   const dialog = useStore((s) => !!s.dialog)
-  if (
-    !playing ||
-    playing.section !== 'live' ||
-    !playing.url ||
-    view === 'live' ||
-    view === 'guide' ||
-    dialog
-  )
-    return null
+  if (!playing || !playing.url || dialog || view === 'player') return null
+  const live = playing.section === 'live'
+  const home = live ? 'live' : playing.section
+  if (view === home || (live && view === 'guide')) return null
+  const label = live
+    ? playing.catchup?.title || playing.item.name
+    : playing.episode?.title || playing.item.name
   return (
     <motion.div
       initial={{ opacity: 0, y: 30, scale: 0.94 }}
@@ -269,14 +270,15 @@ export function MiniPlayer(): React.JSX.Element | null {
         <VideoPlayer
           key={playing.url}
           url={playing.url}
-          title={playing.item.name}
-          live={!playing.catchup}
+          title={label}
+          live={live && !playing.catchup}
+          onProgress={live ? undefined : saveProgress}
           compact
         >
-          <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
             <button
-              title="Back to Live TV"
-              onClick={() => go('live')}
+              title={`Back to ${TITLES[home]}`}
+              onClick={() => go(home)}
               className="grid h-8 w-8 place-items-center rounded-lg bg-black/60 text-white hover:bg-black/80"
             >
               <Maximize2 size={14} />
@@ -292,14 +294,24 @@ export function MiniPlayer(): React.JSX.Element | null {
         </VideoPlayer>
       </div>
       <button
-        onClick={() => go('live')}
+        onClick={() => go(home)}
         className="flex w-full items-center gap-2.5 bg-[#0d0d12] px-3 py-2 text-left text-white"
       >
-        <span className="flex items-center gap-1 rounded bg-live px-1.5 py-0.5 text-[9px] font-bold tracking-wider">
-          <span className="live-dot" /> LIVE
-        </span>
+        {live && !playing.catchup ? (
+          <span className="flex items-center gap-1 rounded bg-live px-1.5 py-0.5 text-[9px] font-bold tracking-wider">
+            <span className="live-dot" /> LIVE
+          </span>
+        ) : (
+          <span className="rounded bg-white/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wider">
+            {playing.episode
+              ? `S${playing.episode.season} E${playing.episode.num}`
+              : playing.catchup
+                ? 'ARCHIVE'
+                : 'FILM'}
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">
-          {playing.catchup?.title || playing.item.name}
+          {playing.episode ? `${playing.item.name} · ${label}` : label}
         </span>
       </button>
     </motion.div>

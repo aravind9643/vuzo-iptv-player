@@ -60,15 +60,15 @@ export function go(view: View): void {
         }
       : { q: '' })
   })
-  // films and episodes stop when you leave their section; live TV keeps playing in the corner
-  const p = player.get().playing
-  if (p && p.section !== 'live' && SECTION_OF[view] !== p.section) player.set({ playing: null })
+  // what's playing keeps going in the corner (MiniPlayer) while you browse elsewhere
   setState({ view })
 }
 
 export function goBack(): void {
-  // a film playing from its page goes back to the page, then the page closes
-  if (player.get().playing && player.get().playing!.section !== 'live')
+  // a film playing in its section goes back to the page, then the page closes; elsewhere it
+  // stays in the corner and Back moves on
+  const p = player.get().playing
+  if (p && p.section !== 'live' && getState().view === p.section)
     return player.set({ playing: null })
   if (player.get().details) return player.set({ details: null })
   const v = back.pop()

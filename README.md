@@ -4,6 +4,16 @@ Vuzo is a desktop IPTV player for Windows, macOS and Linux. It plays your live T
 
 It opens M3U playlists, Xtream Codes accounts and Stalker portals. Vuzo does not come with any channels: you add playlists from your own provider.
 
+## Download
+
+Get the latest version from the [Releases page](https://github.com/aravind9643/vuzo-iptv-player/releases/latest):
+
+- **Windows 10 and 11**: `…-windows-setup.exe`
+- **macOS**: `…-mac-arm64.dmg` for Apple Silicon (M1 and later), `…-mac-x64.dmg` for Intel
+- **Linux**: `…-linux-x86_64.AppImage` for any distro, or `…-linux-amd64.deb` for Debian, Ubuntu and Mint
+
+The app isn't signed with a paid certificate yet, so Windows and macOS ask you to confirm the first time. The release notes say how.
+
 ## Watch
 
 - **Home**: a featured title, Continue watching, Recently watched and picks from your playlist.
@@ -61,12 +71,16 @@ npm run dev          # run with hot reload
 npm test             # engine tests (vitest)
 npm run typecheck
 npm run lint
-npm run build:win    # Windows installer
-npm run build:mac    # macOS .dmg
-npm run build:linux  # AppImage, snap and deb
 ```
 
-Installers are written to `dist/` as `Vuzo-IPTV-Player-<version>-setup.exe`, `.dmg` and `.AppImage`.
+Installers are built only by GitHub Actions, on Windows, macOS and Linux machines. To publish a release, set the new `version` in `package.json`, commit it, then push a matching tag:
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+GitHub Actions then builds the installers and publishes them as a release (`.github/workflows/release.yml`). To build them without publishing, run the Release workflow by hand from the Actions tab; the installers are then attached to the run.
 
 The checking and playlist engine runs in the main process (`src/main/engine`). The interface (`src/renderer`) talks to it only through the preload API (`src/preload`). Code shared by both lives in `src/shared`, including the app's name in `src/shared/brand.ts`.
 

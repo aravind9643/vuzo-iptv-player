@@ -11,6 +11,7 @@ import { ask } from './confirm'
 import { createStore, getState, setState, toast } from './store'
 import { locked, settings } from './settings'
 import { readSecret, SECRET_KEYS, writeSecret } from './vault'
+import { uniqueName } from '../../../shared/playlistName'
 
 export interface Playing {
   item: PItem
@@ -192,7 +193,13 @@ export async function openSource(
   const count = Object.values(lib.sections).reduce((n, x) => n + (x?.items.length ?? 0), 0)
   const entry: Saved = {
     source,
-    title: title || old?.title || lib.title,
+    title:
+      title ||
+      old?.title ||
+      uniqueName(
+        lib.title,
+        player.get().sources.map((s) => s.title)
+      ),
     kind: lib.kind,
     count,
     added: old?.added ?? Date.now(),

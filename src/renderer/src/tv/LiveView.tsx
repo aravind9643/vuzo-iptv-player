@@ -504,7 +504,10 @@ const ChannelRow = memo(function ChannelRow({
       }}
       className={clsx(
         'press -my-1 grid h-6 w-6 flex-none place-items-center rounded-md transition-opacity hover:text-pink-400',
-        fav ? 'text-pink-400' : 'text-faint opacity-40 hover:opacity-100 group-hover:opacity-80'
+        fav
+          ? 'text-pink-400'
+          : // only on the row under the pointer or the keyboard: a column of hearts is noise
+            'text-faint opacity-0 hover:opacity-100 group-focus-within:opacity-80 group-hover:opacity-80'
       )}
     >
       <Heart size={13} fill={fav ? 'currentColor' : 'none'} />

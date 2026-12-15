@@ -1,4 +1,5 @@
 /** Names for a new playlist, worked out the same way in the app and in the add dialog. */
+import { detect } from './detect'
 
 const host = (url: string): string => {
   try {
@@ -53,4 +54,40 @@ export function initials(title: string): string {
   if (words.length >= 2 && /^\p{L}/u.test(words[0]) && /^\p{L}/u.test(words[1]))
     return (words[0][0] + words[1][0]).toUpperCase()
   return (words.join('').slice(0, 2) || '?').toUpperCase()
+}
+
+/** The name, or "name 2", "name 3"… when another playlist already has it. */
+export function uniqueName(name: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((t) => t.trim().toLowerCase()))
+  if (!used.has(name.trim().toLowerCase())) return name
+  let n = 2
+  while (used.has(`${name} ${n}`.toLowerCase())) n++
+  return `${name} ${n}`
+}
+
+const SECRET = /pass|pwd|token|key|auth|sig|secret|user|login|mac|session/i
+
+/**
+ * Where a playlist comes from, short and without passwords, to tell apart two with the same name:
+ * "list.m3u · 127.0.0.1:47123", "My list.m3u", "bob @ host.tld:8080", "Pasted text".
+ */
+export function sourceHint(source: string): string {
+  const s = source.trim()
+  if (s.includes('\n')) return 'Pasted text'
+  if (!/^[a-z][a-z\d+.-]*:\/\//i.test(s)) return s.split(/[\\/]/).pop() || s
+  const plain = /#m3u$/i.test(s)
+  const d = detect(plain ? s.slice(0, -4) : s)
+  try {
+    const u = new URL(d.url)
+    if (!plain && d.kind === 'xtream' && d.user) return `${d.user} @ ${u.host}`
+    if (d.kind === 'stalker' && d.mac) return `${u.host} · ${d.mac.toUpperCase()}`
+    const file = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() ?? '')
+    // the query often tells two links apart; values that could be a login are left out
+    const query = [...u.searchParams].map(([k, v]) => `${k}=${SECRET.test(k) ? '…' : v}`).join('&')
+    const path = `${file}${query ? `?${query}` : ''}`
+    const short = path.length > 48 ? `${path.slice(0, 47)}…` : path
+    return short ? `${short} · ${u.host}` : u.host
+  } catch {
+    return s.slice(0, 60)
+  }
 }

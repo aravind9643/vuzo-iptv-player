@@ -121,7 +121,8 @@ export function Seg<T extends string>({
           title={o.title}
           disabled={o.disabled}
           className={clsx(
-            'disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-muted',
+            // struck through as well as faded: plainly not a choice right now
+            'disabled:cursor-not-allowed disabled:line-through disabled:opacity-50 disabled:hover:text-muted',
             'relative z-0 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]',
             size === 'sm' ? 'px-2.5 py-1 text-[12px]' : 'px-3 py-1.5 text-[13px]',
             full && 'flex-1',

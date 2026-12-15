@@ -1,11 +1,27 @@
 import { FileText, Link2, Server } from 'lucide-react'
 import type { Saved } from '../lib/player'
 import { detect } from '../../../shared/detect'
-import { fileName, linkName, ownName, stalkerName, xtreamName } from '../../../shared/playlistName'
+import {
+  fileName,
+  linkName,
+  ownName,
+  sourceHint,
+  stalkerName,
+  xtreamName
+} from '../../../shared/playlistName'
 
 export const KIND_ICON = { m3u: FileText, xtream: Server, stalker: Link2 } as const
 export const kindLabel = (k: Saved['kind']): string =>
   ({ m3u: 'M3U playlist', xtream: 'Xtream Codes', stalker: 'Stalker portal' })[k]
+/**
+ * What to show under a playlist's name: its kind, or where it comes from when another playlist
+ * has the same name, so the two can be told apart.
+ */
+export function kindOrSource(s: Saved, all: readonly Saved[]): string {
+  const name = s.title.trim().toLowerCase()
+  const twin = all.some((o) => o.source !== s.source && o.title.trim().toLowerCase() === name)
+  return twin ? sourceHint(s.source) : kindLabel(s.kind)
+}
 export const unit = (s: Saved): string => (s.kind === 'm3u' ? 'channels' : 'items')
 
 /** "3 days ago", "just now" */

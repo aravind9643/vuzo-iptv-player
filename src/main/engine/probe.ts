@@ -41,7 +41,7 @@ export async function probe(url: string, timeout = 10): Promise<ProbeResult> {
     })
     const { body } = r
     const ctype = r.ctype.toLowerCase()
-    const text = body.toString('utf8').replace(/^[﻿ \r\n]+/, '')
+    const text = body.toString('utf8').replace(/^[\uFEFF \r\n]+/, '')
     if (text.startsWith('#EXTM3U')) {
       info.type = 'HLS'
       return await hls(info, text, r.final, timeout)
@@ -136,7 +136,7 @@ async function hls(
       const r = await httpGet(uri, { timeout })
       text = r.body.toString('utf8')
       base = r.final
-      if (!text.replace(/^[﻿ \r\n]+/, '').startsWith('#EXTM3U'))
+      if (!text.replace(/^[\uFEFF \r\n]+/, '').startsWith('#EXTM3U'))
         return Object.assign(info, { status: 'broken', reason: 'variant playlist is not HLS' })
     }
     if (text.includes('#EXT-X-KEY') && !text.includes('METHOD=NONE'))

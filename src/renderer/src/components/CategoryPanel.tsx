@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Copy, Hash, Search } from 'lucide-react'
 import clsx from 'clsx'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { CatKind, Categories as Cats, LinkResult } from '../../../shared/types'
 import { CAT_LABEL, catKinds, fmt, termTest } from '../lib/format'
 import { copy, getState, setState, toast } from '../lib/store'
@@ -60,10 +60,9 @@ export function CategoryPanel({
   const dq = useDebounced(q)
   const filter = (dq || globalQ).trim()
   const cur = kinds.includes(tab) ? tab : kinds[0]
-  const list = useMemo(() => {
-    const t = termTest(filter)
-    return (cats[cur] ?? []).filter(([n]) => t(n))
-  }, [cats, cur, filter])
+  // counts are filled into these lists as they arrive (then force re-renders), so filter on every render
+  const match = termTest(filter)
+  const list = (cats[cur] ?? []).filter(([n]) => match(n))
   if (!kinds.length) return null
 
   const missing =

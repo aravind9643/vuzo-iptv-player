@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react'
 import type { Download } from '../../../shared/types'
 import { Button, Empty, IconButton, PageHeader } from './ui'
 import { spring } from '../lib/motion'
+import { downloadsNow } from '../lib/downloads'
 
 const size = (b: number): string =>
   b >= 1e9
@@ -22,23 +23,8 @@ const size = (b: number): string =>
       ? `${(b / 1e6).toFixed(1)} MB`
       : `${Math.round(b / 1e3)} KB`
 
-let cached: Download[] = []
-window.api.downloads.onProgress((l) => (cached = l))
-void window.api.downloads.list().then((l) => (cached = l))
-
-/** Number of downloads in progress, for the sidebar badge. */
-export function useActiveDownloads(): number {
-  const [n, setN] = useState(() => cached.filter((d) => d.state === 'running').length)
-  useEffect(
-    () =>
-      window.api.downloads.onProgress((l) => setN(l.filter((d) => d.state === 'running').length)),
-    []
-  )
-  return n
-}
-
 export function DownloadsView(): React.JSX.Element {
-  const [list, setList] = useState<Download[]>(cached)
+  const [list, setList] = useState<Download[]>(downloadsNow)
   useEffect(() => {
     void window.api.downloads.list().then(setList)
     return window.api.downloads.onProgress(setList)

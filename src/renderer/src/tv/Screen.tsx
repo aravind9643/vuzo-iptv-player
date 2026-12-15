@@ -27,13 +27,14 @@ export function Screen({
   const [upNext, setUpNext] = useState(false)
   if (!playing)
     return (
-      <div className="relative grid h-full place-items-center overflow-hidden bg-black">
-        <div className="relative text-center">
-          <div className="grad-accent mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl text-[var(--on-accent)]">
-            <Radio size={24} />
+      // nothing playing: part of the page, not a black screen
+      <div className="relative grid h-full place-items-center overflow-hidden bg-[var(--surface)]">
+        <div className="relative px-4 text-center">
+          <div className="grad-accent mx-auto mb-3 grid h-11 w-11 place-items-center rounded-2xl text-[var(--on-accent)]">
+            <Radio size={20} />
           </div>
-          <div className="text-[14px] font-medium text-white/90">{idle}</div>
-          <div className="mt-1 text-[12px] text-white/45">
+          <div className="text-[14px] font-medium">{idle}</div>
+          <div className="mt-1 text-[12px] text-muted">
             Type a channel number, or press Ctrl+K to find anything
           </div>
         </div>

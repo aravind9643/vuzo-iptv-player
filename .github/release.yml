@@ -1,0 +1,17 @@
+# Sorts the generated notes of a release by pull request label.
+changelog:
+  exclude:
+    labels: [skip-changelog]
+  categories:
+    - title: New
+      labels: [feature, enhancement]
+    - title: Fixes
+      labels: [fix, bug]
+    - title: Accessibility
+      labels: [accessibility]
+    - title: Security and privacy
+      labels: [security]
+    - title: Behind the scenes
+      labels: [chore, ci, dependencies, refactor]
+    - title: Other changes
+      labels: ['*']

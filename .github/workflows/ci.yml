@@ -32,3 +32,15 @@ jobs:
 
       - name: Bundle the app (no installers)
         run: npx electron-vite build
+
+      # starts the bundled app with a playlist file and checks its main screens draw
+      - name: UI smoke test
+        run: xvfb-run -a npm run test:ui
+
+      - name: Keep the screenshot of a failed UI test
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: ui-smoke-failure
+          path: e2e/out/
+          if-no-files-found: ignore

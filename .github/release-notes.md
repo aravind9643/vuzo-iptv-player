@@ -19,3 +19,10 @@ The app isn't signed with a paid Microsoft or Apple certificate yet, so the firs
   `xattr -dr com.apple.quarantine "/Applications/Vuzo IPTV Player.app"`
 - **Linux AppImage**: make it runnable with `chmod +x Vuzo-IPTV-Player-*.AppImage`. On Ubuntu 22.04 and later it needs `libfuse2` (`sudo apt install libfuse2t64` on 24.04).
 - **Linux .deb**: `sudo apt install ./Vuzo-IPTV-Player-*-linux-amd64.deb`
+
+## Updates
+
+The app looks for new versions itself (Settings › About › Updates).
+
+- **Windows** and the **Linux AppImage** download a new version in the background; it is installed when you restart the app.
+- **macOS** and the **Linux .deb** tell you when a new version is out and open its download page.

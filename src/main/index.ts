@@ -21,6 +21,7 @@ import { freshLink } from './engine/stalker'
 import { HealthJob } from './engine/health'
 import { LibCache } from './engine/libcache'
 import { registerAppData, startLog } from './appData'
+import { registerUpdater } from './updater'
 import { ownName } from '../shared/playlistName'
 import { APP_NAME, OLD_NAME } from '../shared/brand'
 
@@ -380,6 +381,7 @@ app.whenReady().then(async () => {
   allowStreams()
   registerIpc()
   registerAppData()
+  registerUpdater()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

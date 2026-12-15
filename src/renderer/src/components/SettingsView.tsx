@@ -1,4 +1,15 @@
-import { Check, CircleCheck, Download, FileText, FolderOpen, Trash2, Upload } from 'lucide-react'
+import {
+  Check,
+  CircleCheck,
+  Download,
+  ExternalLink,
+  FileText,
+  FolderOpen,
+  RefreshCw,
+  RotateCw,
+  Trash2,
+  Upload
+} from 'lucide-react'
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,6 +23,8 @@ import { APP_NAME, BACKUP_TAG, BACKUP_TAGS, TAGLINE } from '../../../shared/bran
 import { hashPin, setSettings, settings, useSettings } from '../lib/settings'
 import { OPTS_DEFAULT, setState, toast, useStore } from '../lib/store'
 import { sizeText } from '../tv/addSources'
+import { checkNow, restartToUpdate, useUpdate } from '../lib/update'
+import { useActiveDownloads } from './DownloadsView'
 import { Button, Seg, Switch } from './ui'
 
 /* ================================================================ search */
@@ -256,7 +269,7 @@ export function SettingsView(): React.JSX.Element {
           <LockSection flash={flash} flashKey={flashKey} />
           <DetailsSection />
           <DataSection />
-          <AboutSection />
+          <AboutSection flash={flash} flashKey={flashKey} />
         </Find.Provider>
         <div className="settings-empty py-16 text-center text-[13px] text-muted">
           No setting matches “{q}”.{' '}
@@ -1091,7 +1104,7 @@ function DataSection(): React.JSX.Element {
   )
 }
 
-function AboutSection(): React.JSX.Element {
+function AboutSection({ flash, flashKey }: Flash): React.JSX.Element {
   const [info, setInfo] = useState<Awaited<ReturnType<typeof window.api.app.info>> | null>(null)
   useEffect(() => {
     void window.api.app.info().then(setInfo)
@@ -1112,6 +1125,7 @@ function AboutSection(): React.JSX.Element {
         }
         find="version name"
       />
+      <UpdateRows flash={flash} flashKey={flashKey} />
       <Row
         label="Data folder"
         sub={<span className="mono break-all text-[12px]">{info?.data}</span>}
@@ -1141,5 +1155,80 @@ function AboutSection(): React.JSX.Element {
         </Button>
       </Row>
     </Section>
+  )
+}
+
+/** Which version is newest, and the way to get it. */
+function UpdateRows({ flash, flashKey }: Flash): React.JSX.Element {
+  const u = useUpdate((s) => s)
+  const auto = useSettings((s) => s.autoUpdate)
+  const downloads = useActiveDownloads()
+  const v = u.version
+  const when = u.checked
+    ? new Date(u.checked).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : ''
+  const text = {
+    off: 'Updates are checked by the installed app, not when it runs from source.',
+    idle: 'New versions come from the app’s GitHub releases.',
+    checking: 'Looking for a new version…',
+    none: `You have the latest version${when ? `, checked at ${when}` : ''}.`,
+    available: `Version ${v} is out. Download it and install it over this one; your playlists and settings stay.`,
+    downloading: `Downloading version ${v}… ${Math.round(u.percent ?? 0)}%`,
+    ready: `Version ${v} is downloaded. Restart the app to finish updating.`,
+    error: `Couldn’t check: ${u.error}.`
+  }[u.status]
+  return (
+    <>
+      <Row label="Updates" sub={text} find="update upgrade new version download">
+        {u.status === 'ready' ? (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<RotateCw size={13} />}
+            onClick={() => void restartToUpdate(downloads)}
+          >
+            Restart and update
+          </Button>
+        ) : u.status === 'available' ? (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<ExternalLink size={13} />}
+            onClick={() => void window.api.update.openPage()}
+          >
+            Download
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            icon={
+              <RefreshCw size={13} className={clsx(u.status === 'checking' && 'animate-spin')} />
+            }
+            disabled={u.status === 'off' || u.status === 'checking' || u.status === 'downloading'}
+            onClick={() => void checkNow()}
+          >
+            Check now
+          </Button>
+        )}
+      </Row>
+      <Row
+        label="Check for updates automatically"
+        sub={
+          u.canInstall || u.status === 'off'
+            ? 'When the app starts and every few hours. A new version downloads in the background and is installed when you restart.'
+            : 'When the app starts and every few hours. You’re told when a new version is out.'
+        }
+        find="update automatic"
+        saved={flashKey === 'update'}
+      >
+        <Switch
+          checked={auto}
+          onChange={(autoUpdate) => {
+            setSettings({ autoUpdate })
+            flash('update')
+          }}
+        />
+      </Row>
+    </>
   )
 }

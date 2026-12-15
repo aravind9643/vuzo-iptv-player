@@ -17,6 +17,7 @@ import {
   Minus,
   Plus,
   Radio,
+  RotateCw,
   Search,
   Settings,
   Square,
@@ -34,6 +35,7 @@ import { useDismiss, useWider } from '../lib/hooks'
 import { spring } from '../lib/motion'
 import { openSource, player, usePlayer } from '../lib/player'
 import { setState, useStore, type View } from '../lib/store'
+import { restartToUpdate, useUpdate } from '../lib/update'
 import { kindLabel, unit } from './kinds'
 import { go, goBack, SECTION_OF, TITLES } from './nav'
 
@@ -457,6 +459,28 @@ function Switcher({ slim, close }: { slim: boolean; close: () => void }): React.
 }
 
 /* ================================================================ top bar */
+/** Shown once a new version is downloaded (restart to install it) or, where the app can't install it, is out. */
+function UpdateButton(): React.JSX.Element | null {
+  const u = useUpdate((s) => s)
+  const downloads = useActiveDownloads()
+  if (u.status !== 'ready' && u.status !== 'available') return null
+  const ready = u.status === 'ready'
+  return (
+    <button
+      onClick={() => (ready ? void restartToUpdate(downloads) : void window.api.update.openPage())}
+      title={
+        ready
+          ? `Version ${u.version} is downloaded: restart to install it`
+          : `Version ${u.version} is out: open its download page`
+      }
+      className="mr-2 flex h-[30px] flex-none items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 text-[12.5px] font-semibold text-[var(--accent-text)] hover:brightness-110"
+    >
+      {ready ? <RotateCw size={13} /> : <Download size={13} />}
+      {ready ? 'Restart to update' : 'Update available'}
+    </button>
+  )
+}
+
 export function TopBar(): React.JSX.Element {
   const view = useStore((s) => s.view)
   const lib = usePlayer((s) => s.lib)
@@ -604,6 +628,7 @@ export function TopBar(): React.JSX.Element {
       </div>
 
       <div className="no-drag flex flex-1 items-center justify-end">
+        <UpdateButton />
         <button
           onClick={() => player.set({ help: true })}
           title="Keyboard shortcuts (?)"

@@ -13,6 +13,8 @@ export interface Settings {
   lockWords: string
   /** guide address or file per source (library key) */
   epgOverride: Record<string, string>
+  /** look for a new version on start and every few hours */
+  autoUpdate: boolean
 }
 const DEFAULTS: Settings = {
   defaultPlayer: 'builtin',
@@ -20,7 +22,8 @@ const DEFAULTS: Settings = {
   tmdbKey: '',
   pinHash: '',
   lockWords: 'adult, xxx, 18+, porn, erotic',
-  epgOverride: {}
+  epgOverride: {},
+  autoUpdate: true
 }
 let saved: Partial<Settings> = {}
 try {

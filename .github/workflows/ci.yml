@@ -27,6 +27,8 @@ jobs:
 
       - run: npm run typecheck
 
+      - run: npm run lint
+
       - run: npm test
 
       - name: Bundle the app (no installers)

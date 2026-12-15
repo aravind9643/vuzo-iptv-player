@@ -155,7 +155,7 @@ export async function stalkerInfo(portal: string, mac: string): Promise<AccountI
   }
   const categories: Categories = {}
   let live = 0
-  let liveCount = ''
+  let liveCount: string
   try {
     const [data, genres] = await Promise.all([
       st.allChannels(),

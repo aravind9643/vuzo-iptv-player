@@ -5,15 +5,15 @@ import { locked } from '../lib/settings'
 import { getState } from '../lib/store'
 import { go } from './nav'
 
-/** Open anything: channels play in Live TV, films and series open their page. */
-export function openItem(item: PItem, section: PSection): void {
+/** Open anything: channels play in Live TV, films and series open their page (a series at a season). */
+export function openItem(item: PItem, section: PSection, season?: string): void {
   if (section === 'live') {
     // in the guide a channel plays in the preview; elsewhere Live TV takes over
     if (getState().view !== 'guide') go('live')
     void play(item, 'live')
   } else {
     go(section)
-    player.set({ details: { item, section } })
+    player.set({ details: { item, section, season } })
   }
 }
 

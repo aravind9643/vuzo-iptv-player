@@ -29,6 +29,8 @@ export function Tooltips(): React.JSX.Element {
     let el: HTMLElement | null = null
     let warm = 0 // moving from one tip to the next shows it at once
     let n = 0
+    // the element under a tip: if it changes size (the sidebar unfolding) the tip is in the wrong place
+    let watch: ResizeObserver | null = null
 
     const label = (t: HTMLElement): string | undefined => {
       const title = t.getAttribute('title')
@@ -43,6 +45,8 @@ export function Tooltips(): React.JSX.Element {
     }
     const hide = (): void => {
       clearTimeout(timer)
+      watch?.disconnect()
+      watch = null
       el = null
       setTip((cur) => {
         if (cur) warm = Date.now() + 500
@@ -72,6 +76,10 @@ export function Tooltips(): React.JSX.Element {
           x: s === 'right' ? r.right + 10 : r.left + r.width / 2,
           y: s === 'right' ? r.top + r.height / 2 : s === 'top' ? r.top - 8 : r.bottom + 8
         })
+        watch?.disconnect()
+        let first = true // an observer reports once at the start
+        watch = new ResizeObserver(() => (first ? (first = false) : hide()))
+        watch.observe(t)
       }, delay)
     }
     const over = (e: PointerEvent): void => enter(e.target)
@@ -91,6 +99,7 @@ export function Tooltips(): React.JSX.Element {
     window.addEventListener('blur', hide)
     return () => {
       clearTimeout(timer)
+      watch?.disconnect()
       document.removeEventListener('pointerover', over)
       document.removeEventListener('pointerout', out)
       document.removeEventListener('focusin', focus)

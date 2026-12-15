@@ -188,9 +188,10 @@ export function Composer(): React.JSX.Element {
               spellCheck={false}
               rows={3}
               placeholder={
-                'http://example.com/get.php?username=…&password=…\nhttp://portal.example.com/c/\n00:1A:79:12:34:56'
+                'For example:\nhttp://example.com/get.php?username=…&password=…\nhttp://portal.example.com/c/  00:1A:79:12:34:56'
               }
-              className="field mono block max-h-[260px] min-h-[96px] w-full resize-y px-4 py-3 text-[13px] leading-relaxed placeholder:text-[var(--faint)]"
+              // the example reads as an example: plain type and lighter than anything typed
+              className="field mono block max-h-[260px] min-h-[96px] w-full resize-y px-4 py-3 text-[13px] leading-relaxed placeholder:font-sans placeholder:text-[var(--faint)] placeholder:opacity-70"
             />
             <AnimatePresence>
               {drag && (

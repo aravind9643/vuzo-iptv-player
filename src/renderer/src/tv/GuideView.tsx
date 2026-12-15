@@ -343,15 +343,19 @@ function Grid({
                   <span className="absolute bottom-0 left-1/2 h-1.5 w-px bg-[var(--line-2)]" />
                 </div>
               ))}
+              {now > from && now < to && (
+                <span
+                  className="pointer-events-none absolute bottom-0 h-2.5 w-2.5 -translate-x-1/2 translate-y-1/2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface)]"
+                  style={{ left: NAME_W + nowX + 1 }}
+                />
+              )}
             </div>
-            {/* now line */}
+            {/* now line: under the programmes, so their titles stay readable */}
             {now > from && now < to && (
               <div
-                className="pointer-events-none absolute bottom-0 z-[15] w-0.5 bg-[var(--accent)]"
-                style={{ left: NAME_W + nowX, top: HEAD - 6 }}
-              >
-                <span className="absolute -left-[3px] top-0 h-2 w-2 rounded-full bg-[var(--accent)]" />
-              </div>
+                className="pointer-events-none absolute bottom-0 z-0 w-0.5 bg-[var(--accent)]"
+                style={{ left: NAME_W + nowX, top: HEAD }}
+              />
             )}
             {shown.map((it, k) => (
               <GuideRow

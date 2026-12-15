@@ -1,6 +1,6 @@
 {
   "name": "vuzo-iptv-player",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "productName": "Vuzo IPTV Player",
   "description": "Live TV, films and series, and which of your links work",
   "main": "./out/main/index.js",

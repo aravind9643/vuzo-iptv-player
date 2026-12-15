@@ -15,7 +15,8 @@ import {
 } from '../lib/player'
 import { checkPlaylist, useHealth } from '../lib/health'
 import { PlaylistHealthStat } from './Health'
-import { ago, describeSource, kindLabel, unit } from './kinds'
+import { ago, describeSource, kindLabel, kindOrSource, unit } from './kinds'
+import { sourceHint } from '../../../shared/playlistName'
 import { ADD_TYPES, isUrl, origin, withScheme, xtreamSource } from './addSources'
 import { detect } from '../../../shared/detect'
 import { go } from './nav'
@@ -294,8 +295,11 @@ export function Playlists(): React.JSX.Element {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[15px] font-semibold">{s.title}</div>
-                    <div className="truncate text-[12px] text-faint">
-                      {kindLabel(s.kind)}
+                    <div
+                      className="truncate text-[12px] text-faint"
+                      title={`${kindLabel(s.kind)} · ${sourceHint(s.source)}`}
+                    >
+                      {kindOrSource(s, sorted)}
                       {s.fetched ? ` · updated ${ago(s.fetched)}` : ''}
                     </div>
                   </div>

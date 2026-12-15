@@ -278,6 +278,16 @@ select:focus-visible {
   color: var(--accent-text);
 }
 
+/* A playlist's two-letter mark, in a colour of its own: deep in the dark theme, a pale tint in the light one. */
+.pmark {
+  background: hsl(var(--h) 30% 28%);
+  color: rgb(255 255 255 / 0.9);
+}
+:root.light .pmark {
+  background: hsl(var(--h) 45% 88%);
+  color: hsl(var(--h) 45% 28%);
+}
+
 /* One look for "selected" in every list (menu, categories, channels): a tint and a short bar on the left. */
 .is-sel {
   background: var(--accent-soft);

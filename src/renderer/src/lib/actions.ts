@@ -27,7 +27,7 @@ api.batch.onProgress((ev) => {
     setState({
       result: { ...r, results },
       status: {
-        text: `Checking links — ${done} of ${results.length} done`,
+        text: `Checking links: ${done} of ${results.length}`,
         stop: () => api.batch.stop(ev.id)
       }
     })
@@ -55,7 +55,7 @@ api.streams.onProgress((ev) => {
     },
     status: ev.running
       ? {
-          text: `Checking streams — ${ev.done.toLocaleString()} of ${ev.total.toLocaleString()} (${Math.round((100 * ev.done) / Math.max(1, ev.total))}%)`,
+          text: `Checking streams: ${ev.done.toLocaleString()} of ${ev.total.toLocaleString()} (${Math.round((100 * ev.done) / Math.max(1, ev.total))}%)`,
           stop: () => api.streams.stop(ev.id)
         }
       : null
@@ -69,26 +69,41 @@ api.streams.onProgress((ev) => {
 
 /* ---------- detection of what was pasted ---------- */
 let dt: ReturnType<typeof setTimeout> | undefined
+/** settles once the latest text has been looked at */
+let detecting: Promise<void> = Promise.resolve()
 export function setText(text: string): void {
   setState({ text })
   clearTimeout(dt)
-  dt = setTimeout(async () => {
-    const d = text.trim() ? await api.detect(text) : { kind: '', links: [] as Detected[] }
-    const mode = KIND[d.kind] ?? ''
-    const patch: Partial<ReturnType<typeof getState>> = { detected: d, mode }
-    if (d.kind === 'xtream') {
-      const l = d.links[0]
-      let server = l.url
-      try {
-        server = new URL(l.url).origin
-      } catch {
-        /* keep */
-      }
-      patch.xt = { server, user: l.user ?? '', pass: l.pass ?? '' }
+  let done = (): void => {}
+  detecting = new Promise((r) => (done = r))
+  dt = setTimeout(() => void look(text).finally(done), 180)
+}
+
+async function look(text: string): Promise<void> {
+  const d = text.trim() ? await api.detect(text) : { kind: '', links: [] as Detected[] }
+  const mode = KIND[d.kind] ?? ''
+  const patch: Partial<ReturnType<typeof getState>> = { detected: d, mode }
+  if (d.kind === 'xtream') {
+    const l = d.links[0]
+    let server = l.url
+    try {
+      server = new URL(l.url).origin
+    } catch {
+      /* keep */
     }
-    if (d.kind === 'stalker' && d.links[0].mac) patch.mac = d.links[0].mac
-    setState(patch)
-  }, 180)
+    patch.xt = { server, user: l.user ?? '', pass: l.pass ?? '' }
+  }
+  if (d.kind === 'stalker' && d.links[0].mac) patch.mac = d.links[0].mac
+  setState(patch)
+}
+
+/** Put a link in the box and check it straight away. */
+export async function checkText(text: string): Promise<void> {
+  if (getState().busy) return
+  setState({ view: 'check' })
+  setText(text)
+  await detecting
+  await runCheck()
 }
 
 function acctFrom(
@@ -149,7 +164,7 @@ async function runBatch(text: string): Promise<void> {
       done: false,
       history: null
     },
-    status: { text: `Checking links — 0 of ${r.total} done`, stop: () => api.batch.stop(r.id!) }
+    status: { text: `Checking links: 0 of ${r.total}`, stop: () => api.batch.stop(r.id!) }
   })
 }
 
@@ -227,7 +242,7 @@ export async function runStreams(
         source: /^https?:/.test(source) ? source : ''
       },
       status: {
-        text: `Checking streams — 0 of ${d.total?.toLocaleString()}`,
+        text: `Checking streams: 0 of ${d.total?.toLocaleString()}`,
         stop: () => api.streams.stop(d.job!)
       }
     })
@@ -328,8 +343,10 @@ export async function openSaved(id: string): Promise<void> {
   }
 }
 
-/** Run the same input again (from a saved check). */
-export function checkAgain(): void {
-  setState({ result: null })
-  setTimeout(() => void runCheck(), 250)
+/** Open a saved check and run it again. */
+export async function rerunSaved(id: string): Promise<void> {
+  if (getState().busy) return
+  await openSaved(id)
+  await detecting
+  await runCheck()
 }

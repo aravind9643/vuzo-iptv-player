@@ -27,11 +27,12 @@ export async function xtreamApi(
   user: string,
   pw: string,
   action = '',
-  timeout = 20
+  timeout = 20,
+  progress?: (got: number, total: number) => void
 ): Promise<{ data: unknown; ms: number }> {
   let url = `${base}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pw)}`
   if (action) url += `&action=${action}`
-  const r = await httpGet(url, { timeout, size: 200_000_000, ranged: false })
+  const r = await httpGet(url, { timeout, size: 200_000_000, ranged: false, progress })
   return { data: JSON.parse(r.body.toString('utf8') || 'null'), ms: r.ms }
 }
 

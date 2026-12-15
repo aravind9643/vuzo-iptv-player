@@ -5,3 +5,4 @@ out
 .eslintcache
 *.log*
 node_modules.broken
+*.tsbuildinfo

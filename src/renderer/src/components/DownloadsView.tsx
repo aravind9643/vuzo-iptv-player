@@ -12,7 +12,8 @@ import {
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import type { Download } from '../../../shared/types'
-import { Button, IconButton, spring } from './ui'
+import { Button, Empty, IconButton, PageHeader } from './ui'
+import { spring } from '../lib/motion'
 
 const size = (b: number): string =>
   b >= 1e9
@@ -46,16 +47,16 @@ export function DownloadsView(): React.JSX.Element {
   const speed = active.reduce((a, d) => a + d.speed, 0)
 
   return (
-    <div className="mx-auto max-w-[980px] px-8 py-8">
-      <div className="mb-6 flex flex-wrap items-end gap-3">
-        <div className="flex-1">
-          <h1 className="grad-text text-[28px] font-semibold tracking-tight">Downloads</h1>
-          <p className="text-[13px] text-muted">
-            {active.length
-              ? `${active.length} downloading · ${size(speed)}/s`
-              : 'Films and episodes you download are saved to Downloads › IPTV Player.'}
-          </p>
-        </div>
+    <div className="page-in mx-auto max-w-[980px] px-8 pb-10 pt-6">
+      <PageHeader
+        title="Downloads"
+        icon={<DownloadIcon size={21} />}
+        sub={
+          active.length
+            ? `${active.length} downloading · ${size(speed)}/s`
+            : 'Films and episodes you download are saved in your Downloads folder.'
+        }
+      >
         <Button
           variant="ghost"
           icon={<FolderOpen size={15} />}
@@ -75,19 +76,14 @@ export function DownloadsView(): React.JSX.Element {
         >
           Clear finished
         </Button>
-      </div>
+      </PageHeader>
       {!list.length ? (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="glass grid place-items-center gap-2 rounded-3xl py-20 text-center"
-        >
-          <DownloadIcon size={36} className="text-faint" />
-          <div className="font-medium">No downloads yet</div>
-          <div className="text-[13px] text-muted">
-            Open a film and choose Download, or use the download button on an episode.
-          </div>
-        </motion.div>
+        <Empty
+          className="card"
+          icon={<DownloadIcon size={26} />}
+          title="No downloads yet"
+          text="Open a film and choose Download, or use the download button on an episode, to watch it offline."
+        />
       ) : (
         <div className="space-y-2">
           <AnimatePresence initial={false}>
@@ -101,7 +97,7 @@ export function DownloadsView(): React.JSX.Element {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, x: 40 }}
                   transition={spring}
-                  className="glass rounded-2xl px-5 py-4"
+                  className="card px-5 py-4"
                 >
                   <div className="flex items-center gap-4">
                     <div
@@ -111,7 +107,7 @@ export function DownloadsView(): React.JSX.Element {
                           ? 'bg-ok/15 text-ok'
                           : d.state === 'error'
                             ? 'bg-bad/15 text-bad'
-                            : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'text-accent bg-[var(--accent-soft)]'
                       )}
                     >
                       {d.state === 'done' ? <CheckCircle2 size={18} /> : <DownloadIcon size={18} />}
@@ -179,9 +175,7 @@ export function DownloadsView(): React.JSX.Element {
                       <motion.div
                         className={clsx(
                           'h-full rounded-full',
-                          d.state === 'paused'
-                            ? 'bg-faint'
-                            : 'bg-gradient-to-r from-brand-1 to-brand-2'
+                          d.state === 'paused' ? 'bg-faint' : 'grad-accent'
                         )}
                         animate={{ width: d.size ? `${pct}%` : '30%' }}
                         transition={{ ease: 'linear', duration: 0.5 }}

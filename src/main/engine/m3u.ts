@@ -43,10 +43,13 @@ export function parseM3U(text: string): { header: Record<string, string>; entrie
 }
 
 /** A playlist URL is downloaded; anything else is taken as the playlist text itself. */
-export async function loadText(source: string): Promise<string> {
+export async function loadText(
+  source: string,
+  progress?: (got: number, total: number) => void
+): Promise<string> {
   const s = source.trim()
   if (/^https?:\/\//i.test(s)) {
-    const r = await httpGet(s, { timeout: 30, size: 50_000_000, ranged: false })
+    const r = await httpGet(s, { timeout: 30, size: 50_000_000, ranged: false, progress })
     return r.body.toString('utf8')
   }
   // a playlist file on this PC

@@ -1,4 +1,13 @@
-import type { PEpg, PEpisode, PItem, PLibrary, PSection, PSeries } from '../../../shared/types'
+import type {
+  LoadProgress,
+  PEpg,
+  PEpisode,
+  PItem,
+  PLibrary,
+  PSection,
+  PSeries
+} from '../../../shared/types'
+import { ask } from './confirm'
 import { createStore, getState, setState, toast } from './store'
 import { locked, settings } from './settings'
 
@@ -28,6 +37,23 @@ export interface Saved {
   count?: number
   added?: number
   opened?: number
+  /** when it was last loaded from the server */
+  fetched?: number
+  /** the library's key, once loaded: its own guide and favourites are kept under it */
+  key?: string
+}
+
+export interface Opening {
+  source: string
+  title?: string
+  at: number
+  error?: string
+  /** steps and percentage reported while it loads */
+  progress?: Omit<LoadProgress, 'source'>
+  /** the progress popup: shown for a new playlist or a manual reload until it is hidden */
+  popup: boolean
+  /** a saved playlist loaded again from the server */
+  reload?: boolean
 }
 
 const load = <T>(k: string, d: T): T => {
@@ -61,13 +87,29 @@ export const player = createStore({
   /** movies and series as posters or a list */
   layout: (localStorage.getItem('player.layout') as 'grid' | 'list') || 'grid',
   palette: false,
-  /** the Add / Edit playlist dialog */
-  adding: null as null | { edit?: Saved },
+  /** the Add / Edit playlist dialog, optionally opened on one kind */
+  adding: null as null | {
+    edit?: Saved
+    kind?: Saved['kind']
+    mode?: 'url' | 'file' | 'text'
+    /** a link to start from, e.g. typed on the welcome page */
+    link?: string
+    /** open the edit form on this field */
+    focus?: 'guide'
+  },
+  /** the keyboard shortcuts sheet */
+  help: false,
+  /** a playlist being opened (or that failed to open): a popup while it loads, a card until saved */
+  opening: null as null | Opening,
   /** the film or series whose details are open */
   details: null as null | { item: PItem; section: PSection },
   externals: [] as ('vlc' | 'mpv')[]
 })
 void window.api.player.externals().then((externals) => player.set({ externals }))
+window.api.player.onLoad(({ source, steps, pct }) => {
+  const o = player.get().opening
+  if (o?.source === source && !o.error) player.set({ opening: { ...o, progress: { steps, pct } } })
+})
 export const usePlayer = player.use
 export const FAV = '\u0001fav'
 export const RECENT = '\u0001recent'
@@ -76,29 +118,86 @@ const favKey = (lib: PLibrary): string => `player.fav.${lib.key}`
 const recentKey = (lib: PLibrary): string => `player.recent.${lib.key}`
 const progKey = (lib: PLibrary): string => `player.progress.${lib.key}`
 
-/** Open a source (M3U link or text, Xtream line, Stalker "portal MAC") in the player. */
-export async function openSource(source: string, autoplay?: boolean, title?: string): Promise<void> {
+/**
+ * Open a source (M3U link or text, Xtream line, Stalker "portal MAC") in the player.
+ * A playlist opened before comes from the copy on disk; fresh loads it again from the server.
+ */
+export async function openSource(
+  source: string,
+  autoplay?: boolean,
+  title?: string,
+  fresh = false
+): Promise<void> {
   source = source.trim()
   if (!source) return
-  if (!['player', 'dashboard', 'live', 'movies', 'series', 'guide', 'favorites', 'recent', 'search'].includes(getState().view))
+  if (
+    ![
+      'dashboard',
+      'live',
+      'movies',
+      'series',
+      'guide',
+      'favorites',
+      'recent',
+      'search',
+      'playlists'
+    ].includes(getState().view)
+  )
     setState({ view: 'dashboard' })
-  player.set({ source, loading: true, error: '', lib: null, playing: null, series: null, details: null, group: '', q: '', mode: 'browse' })
-  const lib = await window.api.player.load(source, player.get().fmt)
+  const known = player.get().sources.find((s) => s.source === source)
+  const opening: Opening = {
+    source,
+    title: title || known?.title,
+    at: Date.now(),
+    popup: !known || fresh,
+    reload: !!known && fresh
+  }
+  player.set({
+    opening,
+    source,
+    loading: true,
+    error: '',
+    lib: null,
+    playing: null,
+    series: null,
+    details: null,
+    group: '',
+    q: '',
+    mode: 'browse'
+  })
+  const lib = await window.api.player.load(source, player.get().fmt, fresh)
   if (player.get().source !== source) return // another playlist was opened meanwhile
   if (lib.error) {
-    player.set({ loading: false, error: lib.error })
+    player.set({
+      loading: false,
+      error: lib.error,
+      opening: { ...(player.get().opening ?? opening), error: lib.error }
+    })
     return
   }
   const own = settings.get().epgOverride[lib.key]
   if (own) lib.epgUrl = own
-  const section = (['live', 'movies', 'series'] as PSection[]).find((k) => lib.sections[k]) ?? 'live'
+  const section =
+    (['live', 'movies', 'series'] as PSection[]).find((k) => lib.sections[k]) ?? 'live'
   const old = player.get().sources.find((s) => s.source === source)
   const count = Object.values(lib.sections).reduce((n, x) => n + (x?.items.length ?? 0), 0)
-  const entry: Saved = { source, title: title || old?.title || lib.title, kind: lib.kind, count, added: old?.added ?? Date.now(), opened: Date.now() }
+  const entry: Saved = {
+    source,
+    title: title || old?.title || lib.title,
+    kind: lib.kind,
+    count,
+    added: old?.added ?? Date.now(),
+    opened: Date.now(),
+    fetched: lib.fetched ?? old?.fetched,
+    key: lib.key
+  }
   const sources = [entry, ...player.get().sources.filter((s) => s.source !== source)].slice(0, 50)
   save('player.sources', sources)
+  if (!old) toast(`Added “${entry.title}” · ${count.toLocaleString()} items`, 'ok')
+  else if (fresh) toast(`Reloaded “${entry.title}” · ${count.toLocaleString()} items`, 'ok')
   player.set({
     loading: false,
+    opening: null,
     lib,
     section,
     sources,
@@ -112,10 +211,55 @@ export async function openSource(source: string, autoplay?: boolean, title?: str
   }
 }
 
+/** Stop opening a playlist: whatever it returns later is ignored. */
+export function cancelOpening(): void {
+  player.set({ source: '', loading: false, opening: null, error: '' })
+}
+
+/** Forget a playlist that failed to open (it was never saved). */
+export function dismissOpening(): void {
+  player.set({ opening: null, error: '' })
+}
+
 export function forgetSource(source: string): void {
+  void window.api.player.forget(source)
   const sources = player.get().sources.filter((s) => s.source !== source)
   save('player.sources', sources)
-  player.set({ sources, ...(player.get().source === source ? { lib: null, source: '', playing: null } : {}) })
+  player.set({
+    sources,
+    ...(player.get().source === source ? { lib: null, source: '', playing: null } : {})
+  })
+}
+
+/** A saved playlist given a new address or login: the old copy is dropped and the new one loaded. */
+export function replaceSource(old: string, next: string, title: string): void {
+  void window.api.player.forget(old)
+  const sources = player
+    .get()
+    .sources.map((s) =>
+      s.source === old ? { ...s, source: next, title, fetched: undefined, count: undefined } : s
+    )
+  save('player.sources', sources)
+  player.set({ sources })
+  if (player.get().source === old) void openSource(next, false, title, true)
+  else toast(`Saved “${title}”. It loads from the new address next time you open it`, 'ok')
+}
+
+/** Ask, then remove a saved playlist. Resolves true when it was removed. */
+export async function removeSource(s: Saved): Promise<boolean> {
+  const ok = await ask({
+    title: `Remove “${s.title}”?`,
+    body: `It is taken off this computer${
+      s.count ? ` with its ${s.count.toLocaleString()} items` : ''
+    }. The playlist on your provider’s server is not touched, so you can add it again later.`,
+    confirm: 'Remove playlist',
+    danger: true
+  })
+  if (ok) {
+    forgetSource(s.source)
+    toast(`Removed “${s.title}”`, 'ok')
+  }
+  return ok
 }
 
 export function renameSource(source: string, title: string): void {
@@ -171,17 +315,32 @@ export async function play(item: PItem, section: PSection, episode?: PEpisode): 
       toast(`Playing in ${ext.toUpperCase()}`, 'ok')
       return
     }
-    toast(`${r.error} — playing here instead`, 'bad')
+    toast(`${r.error}. Playing here instead`, 'bad')
   }
   player.set({ playing: { item, url, section, episode } })
   remember(item)
 }
 
 export async function openSeries(item: PItem): Promise<void> {
+  // an M3U show was grouped when the playlist loaded: its episodes are already here
+  const own = player.get().lib?.shows?.[item.id]
+  if (own) return player.set({ series: { item, data: own } })
   player.set({ series: { item, data: null } })
   const data = await window.api.player.series(player.get().source, item.ref ?? '')
   if (player.get().series?.item.id === item.id) player.set({ series: { item, data } })
 }
+
+/* Lower-case names, worked out once per item rather than on every keystroke. */
+const lower = new WeakMap<PItem, string>()
+export function lname(i: PItem): string {
+  let v = lower.get(i)
+  if (v === undefined) lower.set(i, (v = i.name.toLowerCase()))
+  return v
+}
+
+/** An extra filter on live channels (offline ones hidden), set by the channel checks. */
+let liveFilter: ((i: PItem) => boolean) | null = null
+export const setLiveFilter = (f: typeof liveFilter): void => void (liveFilter = f)
 
 /** Items of the current section after the group and search filters. */
 export function visible(
@@ -201,19 +360,39 @@ export function visible(
     const m = new Map(items.map((i) => [i.id, i]))
     out = recent.map((f) => m.get(f)).filter(Boolean) as PItem[]
   } else out = group ? items.filter((i) => i.group === group) : items
-  out = out.filter((i) => !locked(i.group))
+  if (settings.get().pinHash && !settings.get().unlocked) out = out.filter((i) => !locked(i.group))
+  if (section === 'live' && liveFilter) out = out.filter(liveFilter)
   const t = q.trim().toLowerCase()
-  return t
-    ? out.filter(
-        (i) => i.name.toLowerCase().includes(t) || (!group && i.group.toLowerCase().includes(t))
-      )
-    : out
+  if (!t) return out
+  const groupHit = new Map<string, boolean>()
+  const inGroup = (g: string): boolean => {
+    let v = groupHit.get(g)
+    if (v === undefined) groupHit.set(g, (v = g.toLowerCase().includes(t)))
+    return v
+  }
+  return out.filter((i) => lname(i).includes(t) || (!group && inGroup(i.group)))
 }
 
-/** Next / previous channel in the list on screen. */
+/** The episode before or after the one playing, in season order. */
+export function siblingEpisode(d: 1 | -1): PEpisode | undefined {
+  const { playing, series } = player.get()
+  if (!playing?.episode || series?.item.id !== playing.item.id || !series.data) return undefined
+  const eps = [...series.data.episodes].sort(
+    (a, b) => Number(a.season) - Number(b.season) || a.num - b.num
+  )
+  const i = eps.findIndex((e) => e.id === playing.episode!.id)
+  return i < 0 ? undefined : eps[i + d]
+}
+
+/** Next / previous channel in the list on screen, or episode of the series. */
 export function step(d: 1 | -1): void {
   const s = player.get()
-  if (!s.playing || s.playing.episode) return
+  if (!s.playing) return
+  if (s.playing.episode) {
+    const e = siblingEpisode(d)
+    if (e) void play(s.playing.item, 'series', e)
+    return
+  }
   const list = visible(s.lib, s.playing.section, s.group, s.q, s.favs, s.recent)
   const i = list.findIndex((x) => x.id === s.playing!.item.id)
   const next = list[(i + d + list.length) % list.length]
@@ -289,16 +468,12 @@ export function searchAll(q: string, limit = 40): { item: PItem; section: PSecti
   const out: { item: PItem; section: PSection }[] = []
   for (const section of ['live', 'movies', 'series'] as PSection[])
     for (const item of lib.sections[section]?.items ?? []) {
-      if (item.name.toLowerCase().includes(t) && !locked(item.group)) out.push({ item, section })
+      if (lname(item).includes(t) && !locked(item.group)) out.push({ item, section })
       if (out.length >= limit * 3) break
     }
   // names that start with the query first
   return out
-    .sort(
-      (a, b) =>
-        Number(!a.item.name.toLowerCase().startsWith(t)) -
-        Number(!b.item.name.toLowerCase().startsWith(t))
-    )
+    .sort((a, b) => Number(!lname(a.item).startsWith(t)) - Number(!lname(b.item).startsWith(t)))
     .slice(0, limit)
 }
 

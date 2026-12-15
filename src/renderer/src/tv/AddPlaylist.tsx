@@ -1,165 +1,769 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronLeft, ClipboardPaste, Eye, EyeOff, FolderOpen, Globe, Radio, Server, X } from 'lucide-react'
+import {
+  ChevronLeft,
+  CircleAlert,
+  CircleCheck,
+  ClipboardPaste,
+  Eye,
+  EyeOff,
+  FileText,
+  FolderOpen,
+  Lock,
+  PlugZap,
+  RefreshCw
+} from 'lucide-react'
 import clsx from 'clsx'
-import { useEffect, useState } from 'react'
-import { spring } from '../components/ui'
-import { forgetSource, openSource, player, renameSource, usePlayer } from '../lib/player'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { detect } from '../../../shared/detect'
+import { fileName, linkName, ownName, stalkerName, xtreamName } from '../../../shared/playlistName'
+import { Button, Modal, ModalHeader, Spinner } from '../components/ui'
+import { setSettings, settings, useSettings } from '../lib/settings'
+import {
+  removeSource,
+  openSource,
+  player,
+  renameSource,
+  replaceSource,
+  usePlayer,
+  type Saved
+} from '../lib/player'
+import {
+  accountLine,
+  ADD_TYPES,
+  formatMac,
+  hostOf,
+  isFilePath,
+  isPlain,
+  isUrl,
+  MAC,
+  origin,
+  PLAIN,
+  sizeText,
+  sourceKey,
+  stepOf,
+  textStats,
+  withScheme,
+  xtreamSource,
+  type AddStep
+} from './addSources'
 
-type Kind = 'm3u' | 'xtream' | 'stalker'
-type M3uMode = 'url' | 'file' | 'text'
-const MAC = /^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/i
-const CARDS: { kind: Kind; mode?: M3uMode; label: string; sub: string; icon: typeof Globe }[] = [
-  { kind: 'm3u', mode: 'url', label: 'Playlist link', sub: 'An M3U or M3U8 address from your provider', icon: Globe },
-  { kind: 'xtream', label: 'Xtream Codes', sub: 'Server, username and password', icon: Server },
-  { kind: 'stalker', label: 'Stalker portal', sub: 'Portal address and a MAC address', icon: Radio },
-  { kind: 'm3u', mode: 'file', label: 'File on this PC', sub: 'Open a .m3u or .m3u8 file', icon: FolderOpen },
-  { kind: 'm3u', mode: 'text', label: 'Paste a playlist', sub: 'Paste the playlist text itself', icon: ClipboardPaste }
-]
-const isUrl = (s: string): boolean => /^https?:\/\/[^\s/]+/i.test(s.trim())
+type Adding = NonNullable<ReturnType<typeof player.get>['adding']>
 
-/** Add playlist dialog: M3U (URL / file / text), Xtream Codes, Stalker portal. */
+/** Add playlist dialog: a link (any kind), an Xtream login, a Stalker portal, a file or text. */
 export function AddPlaylist(): React.JSX.Element {
   const adding = usePlayer((s) => s.adding)
-  return <AnimatePresence>{adding && <Dialog key="add" edit={adding.edit} />}</AnimatePresence>
-}
-
-function Dialog({ edit }: { edit?: { source: string; title: string; kind: Kind } }): React.JSX.Element {
-  const [kind, setKind] = useState<Kind>(edit?.kind ?? 'm3u')
-  const [mode, setMode] = useState<M3uMode>('url')
-  const [url, setUrl] = useState('')
-  const [text, setText] = useState('')
-  const [file, setFile] = useState('')
-  const [server, setServer] = useState('')
-  const [user, setUser] = useState('')
-  const [pass, setPass] = useState('')
-  const [show, setShow] = useState(false)
-  const [mac, setMac] = useState('')
-  const [title, setTitle] = useState(edit?.title ?? '')
-  const [chosen, setChosen] = useState(!!edit)
+  // keep the last form on screen while the dialog closes; a new opening starts a new form
+  const [shown, setShown] = useState<{ a: Adding; n: number } | null>(null)
+  if (adding && adding !== shown?.a) setShown({ a: adding, n: (shown?.n ?? 0) + 1 })
   const close = (): void => player.set({ adding: null })
-  useEffect(() => {
-    const f = (e: KeyboardEvent): void => void (e.key === 'Escape' && close())
-    window.addEventListener('keydown', f)
-    return () => window.removeEventListener('keydown', f)
-  }, [])
-
-  const source = ((): string => {
-    if (kind === 'xtream') {
-      if (!isUrl(server) || !user.trim() || !pass.trim()) return ''
-      return `${server.trim().replace(/\/+$/, '')}/get.php?username=${encodeURIComponent(user.trim())}&password=${encodeURIComponent(pass.trim())}&type=m3u_plus`
-    }
-    if (kind === 'stalker') return isUrl(server) && MAC.test(mac.trim()) ? `${server.trim()} ${mac.trim().toUpperCase()}` : ''
-    if (mode === 'url') return isUrl(url) ? url.trim() : ''
-    if (mode === 'file') return file
-    return /#EXTINF|https?:\/\//i.test(text) ? text : ''
-  })()
-  const valid = edit ? !!title.trim() : !!source
-
-  const submit = (): void => {
-    if (!valid) return
-    close()
-    if (edit) return renameSource(edit.source, title.trim())
-    void openSource(source, false, title.trim() || undefined)
-  }
-
   return (
-    <motion.div className="fixed inset-0 z-[80] grid place-items-center bg-black/55 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <motion.form
-        onSubmit={(e) => (e.preventDefault(), submit())}
-        initial={{ opacity: 0, y: 16, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 16, scale: 0.97 }}
-        transition={spring}
-        className="solid w-[600px] max-w-[92vw] overflow-hidden rounded-2xl shadow-[0_30px_80px_-20px_rgba(0,0,0,.8)]"
-      >
-        <div className="flex items-center justify-between px-6 pb-2 pt-5">
-          <div>
-            <h2 className="text-[19px] font-semibold tracking-tight">{edit ? 'Edit playlist' : chosen ? CARDS.find((c) => c.kind === kind && (!c.mode || c.mode === mode))?.label : 'Add a playlist'}</h2>
-            {!edit && !chosen && <p className="mt-0.5 text-[12.5px] text-faint">Where are your channels coming from?</p>}
-          </div>
-          <button type="button" onClick={close} className="rounded-lg p-1.5 text-faint hover:bg-panel2 hover:text-[var(--text)]"><X size={17} /></button>
-        </div>
-
-        {!chosen ? (
-          <div className="grid grid-cols-2 gap-3 px-6 pb-6 pt-3">
-            {CARDS.map((c, n) => (
-              <motion.button type="button" key={c.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: n * 0.04 }} whileHover={{ y: -3 }}
-                onClick={() => { setKind(c.kind); if (c.mode) setMode(c.mode); setChosen(true) }}
-                className={clsx('group flex items-start gap-3.5 rounded-2xl bg-panel2 p-4 text-left ring-1 ring-line transition-colors hover:ring-[var(--accent)]/50', n === 0 && 'col-span-2')}>
-                <span className="grid h-11 w-11 flex-none place-items-center rounded-xl bg-gradient-to-br from-brand-1/25 to-brand-2/20 text-[var(--accent)] transition-transform group-hover:scale-110"><c.icon size={19} /></span>
-                <span className="min-w-0">
-                  <span className="block text-[14px] font-semibold">{c.label}</span>
-                  <span className="mt-0.5 block text-[12px] leading-snug text-faint">{c.sub}</span>
-                </span>
-              </motion.button>
-            ))}
-          </div>
-        ) : (
-        <div className="space-y-4 px-6 py-5">
-          {!edit && kind === 'm3u' && (
-            <>
-              {mode === 'url' && <Field label="Playlist URL (m3u, m3u8)" required value={url} set={setUrl} placeholder="https://example.com/playlist.m3u" autoFocus error={url && !isUrl(url) ? 'Enter a valid http(s) URL' : ''} />}
-              {mode === 'file' && (
-                <button type="button" onClick={async () => { const p = await window.api.player.pickM3u(); if (p) { setFile(p); if (!title) setTitle(p.split(/[\\/]/).pop()!.replace(/\.m3u8?$/i, '')) } }}
-                  className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-line px-4 py-8 text-center transition-colors hover:border-[var(--accent)]/60 hover:bg-panel2">
-                  <FolderOpen size={26} className="text-[var(--accent)]" />
-                  <span className="text-[13px] font-medium">{file ? file.split(/[\\/]/).pop() : 'Choose a playlist file'}</span>
-                  <span className="text-[11.5px] text-faint">{file || '.m3u or .m3u8 from this computer'}</span>
-                </button>
-              )}
-              {mode === 'text' && (
-                <label className="block">
-                  <span className="mb-1.5 block text-[12px] font-medium text-muted">Playlist text<span className="text-bad"> *</span></span>
-                  <textarea value={text} onChange={(e) => setText(e.target.value)} rows={7} placeholder={'#EXTM3U\n#EXTINF:-1 tvg-id="" group-title="News",Channel\nhttp://…'} className="w-full resize-none rounded-xl bg-panel2 px-3 py-2.5 font-mono text-[12px] outline-none ring-1 ring-line focus:ring-[var(--accent)]/70" />
-                </label>
-              )}
-            </>
-          )}
-          {!edit && kind === 'xtream' && (
-            <>
-              <Field label="Server URL" required value={server} set={setServer} placeholder="http://server.tld:8080" autoFocus error={server && !isUrl(server) ? 'Enter a valid http(s) URL' : ''} />
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Username" required value={user} set={setUser} />
-                <Field label="Password" required value={pass} set={setPass} type={show ? 'text' : 'password'}
-                  suffix={<button type="button" onClick={() => setShow(!show)} className="text-faint hover:text-muted">{show ? <EyeOff size={15} /> : <Eye size={15} />}</button>} />
-              </div>
-            </>
-          )}
-          {!edit && kind === 'stalker' && (
-            <>
-              <Field label="Portal URL" required value={server} set={setServer} placeholder="http://portal.tld/stalker_portal/c/" autoFocus error={server && !isUrl(server) ? 'Enter a valid http(s) URL' : ''} />
-              <Field label="MAC address" required value={mac} set={setMac} placeholder="00:1A:79:XX:XX:XX" error={mac && !MAC.test(mac.trim()) ? 'Format: 00:1A:79:12:34:56' : ''} />
-            </>
-          )}
-          <Field label="Playlist title" value={title} set={setTitle} placeholder={edit ? '' : 'Optional — taken from the playlist if empty'} autoFocus={!!edit} required={!!edit} />
-        </div>
-
-        )}
-        {chosen && <div className="flex items-center gap-2 border-t border-line px-6 py-4">
-          {!edit && <button type="button" onClick={() => setChosen(false)} className="inline-flex items-center gap-1 rounded-xl px-2 py-2 text-[13px] font-medium text-muted hover:text-[var(--text)]"><ChevronLeft size={15} /> Back</button>}
-          {edit && (
-            <button type="button" onClick={() => { if (confirm(`Remove “${edit.title}”?`)) { forgetSource(edit.source); close() } }} className="rounded-xl px-3 py-2 text-[13px] font-medium text-bad hover:bg-bad/10">Remove</button>
-          )}
-          <div className="flex-1" />
-          <button type="button" onClick={close} className="rounded-xl px-4 py-2 text-[13px] font-medium text-muted hover:bg-panel2 hover:text-[var(--text)]">Cancel</button>
-          <motion.button whileTap={{ scale: 0.96 }} disabled={!valid} className="rounded-xl bg-[var(--accent)] px-5 py-2 text-[13px] font-semibold text-[#1b0d06] transition-opacity disabled:cursor-not-allowed disabled:opacity-40">
-            {edit ? 'Save' : 'Add playlist'}
-          </motion.button>
-        </div>}
-      </motion.form>
-    </motion.div>
+    <Modal open={!!adding} onClose={close} width={600}>
+      {shown && <AddForm key={shown.n} adding={shown.a} onClose={close} />}
+    </Modal>
   )
 }
 
-function Field(p: { label: string; value: string; set: (v: string) => void; placeholder?: string; required?: boolean; type?: string; autoFocus?: boolean; error?: string; suffix?: React.ReactNode }): React.JSX.Element {
+interface FileInfo {
+  path: string
+  size?: number
+  entries?: number | null
+  title?: string
+  error?: string
+}
+
+/** The form fields a saved playlist is made of, for editing it */
+function fieldsOf(s: Saved): {
+  step: AddStep
+  link?: string
+  plain?: boolean
+  server?: string
+  user?: string
+  pass?: string
+  portal?: string
+  mac?: string
+  path?: string
+  text?: string
+} {
+  const src = s.source.trim()
+  if (s.kind === 'xtream') {
+    const d = detect(src)
+    return { step: 'xtream', server: origin(d.url), user: d.user, pass: d.pass }
+  }
+  if (s.kind === 'stalker') {
+    const d = detect(src)
+    return { step: 'stalker', portal: d.url, mac: d.mac }
+  }
+  if (src.includes('\n')) return { step: 'text', text: s.source }
+  if (isFilePath(src)) return { step: 'file', path: src }
+  if (isPlain(src)) return { step: 'link', link: src.slice(0, -PLAIN.length), plain: true }
+  return { step: 'link', link: src }
+}
+
+function AddForm({ adding, onClose }: { adding: Adding; onClose: () => void }): React.JSX.Element {
+  const edit = adding.edit
+  const init = edit
+    ? fieldsOf(edit)
+    : { step: adding.link ? 'link' : stepOf(adding.kind, adding.mode), link: adding.link }
+  const sources = usePlayer((s) => s.sources)
+  const [step, setStep] = useState<AddStep>(init.step as AddStep)
+  // each way of adding keeps its own fields
+  const [link, setLink] = useState(init.link ?? '')
+  const [plain, setPlain] = useState(!!init.plain)
+  const [server, setServer] = useState(init.server ?? '')
+  const [user, setUser] = useState(init.user ?? '')
+  const [pass, setPass] = useState(init.pass ?? '')
+  const [showPw, setShowPw] = useState(false)
+  const [portal, setPortal] = useState(init.portal ?? '')
+  const [mac, setMac] = useState(init.mac ?? '')
+  const [linkMac, setLinkMac] = useState('')
+  const [file, setFile] = useState<FileInfo | null>(init.path ? { path: init.path } : null)
+  const [text, setText] = useState(init.text ?? '')
+  const [title, setTitle] = useState(edit?.title ?? '')
+  // errors show once a field is left, or after Add was pressed
+  const [touched, setTouched] = useState<Set<string>>(new Set())
+  const [tried, setTried] = useState(false)
+  const [test, setTest] = useState<{ for: string; ok?: boolean; text?: string } | null>(null)
+  const [drag, setDrag] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  const touch = (k: string) => (): void => setTouched((t) => new Set(t).add(k))
+  const shows = (k: string): boolean => tried || touched.has(k)
+
+  /* ---------- what the link is ---------- */
+  const url = withScheme(link)
+  const d = useMemo(() => (isUrl(url) ? detect(url) : null), [url])
+  const xtLink = !!d && d.kind === 'xtream' && !!d.user && !!d.pass
+  const linkAs: 'm3u' | 'xtream' | 'stalker' = !d
+    ? 'm3u'
+    : xtLink && !plain
+      ? 'xtream'
+      : d.kind === 'stalker'
+        ? 'stalker'
+        : 'm3u'
+  const linkPortalMac = d?.mac || formatMac(linkMac)
+
+  /* ---------- the source each step adds, and what is missing ---------- */
+  const srv = withScheme(server)
+  const ptl = withScheme(portal)
+  const errors: Record<string, string> = {}
+  let source = ''
+  let suggest = ''
+  let account:
+    { server: string; user: string; pass: string } | { portal: string; mac: string } | null = null
+  if (step === 'link') {
+    if (!link.trim()) errors.link = 'Paste the link your provider gave you'
+    else if (!d) errors.link = 'This isn’t a web address. It should start with http:// or https://'
+    else if (linkAs === 'xtream') {
+      source = xtreamSource(origin(d.url), d.user!, d.pass!)
+      suggest = xtreamName(d.url, d.user!)
+      account = { server: origin(d.url), user: d.user!, pass: d.pass! }
+    } else if (linkAs === 'stalker') {
+      if (!MAC.test(linkPortalMac)) errors.linkMac = 'Add the MAC address, like 00:1A:79:12:34:56'
+      else {
+        source = `${d.url} ${linkPortalMac}`
+        account = { portal: d.url, mac: linkPortalMac }
+      }
+      suggest = linkPortalMac ? stalkerName(d.url, linkPortalMac) : hostOf(d.url)
+    } else {
+      source = xtLink ? `${url}${PLAIN}` : url
+      suggest = linkName(url)
+    }
+  } else if (step === 'xtream') {
+    if (!server.trim()) errors.server = 'Enter the server address'
+    else if (!isUrl(srv)) errors.server = 'This isn’t a web address, like http://server.tld:8080'
+    if (!user.trim()) errors.user = 'Enter the username'
+    if (!pass.trim()) errors.pass = 'Enter the password'
+    if (!errors.server && !errors.user && !errors.pass) {
+      source = xtreamSource(srv, user, pass)
+      account = { server: origin(srv), user: user.trim(), pass: pass.trim() }
+    }
+    if (isUrl(srv) && user.trim()) suggest = xtreamName(srv, user.trim())
+  } else if (step === 'stalker') {
+    if (!portal.trim()) errors.portal = 'Enter the portal address'
+    else if (!isUrl(ptl)) errors.portal = 'This isn’t a web address, like http://portal.tld/c/'
+    if (!MAC.test(mac)) errors.mac = 'Enter the MAC address, like 00:1A:79:12:34:56'
+    if (!errors.portal && !errors.mac) {
+      source = `${ptl} ${mac}`
+      account = { portal: ptl, mac }
+    }
+    if (isUrl(ptl)) suggest = MAC.test(mac) ? stalkerName(ptl, mac) : hostOf(ptl)
+  } else if (step === 'file') {
+    if (!file) errors.file = 'Choose a playlist file'
+    else if (file.error) errors.file = file.error
+    else source = file.path
+    if (file) suggest = file.title || fileName(file.path)
+  } else {
+    const st = textStats(text)
+    if (!text.trim()) errors.text = 'Paste the playlist text'
+    else if (!st.entries && !/https?:\/\//i.test(text))
+      errors.text = 'No channels in this text. A playlist has #EXTINF lines followed by links'
+    else source = text
+    suggest = ownName(text) || 'Pasted playlist'
+  }
+  if (edit && !title.trim()) errors.title = 'Give the playlist a name'
+  const key = sourceKey(source)
+  const dup = key
+    ? sources.find((s) => s.source !== edit?.source && sourceKey(s.source) === key)
+    : undefined
+  if (edit && dup) errors.dup = `“${dup.title}” already uses this address`
+  const valid = !!source && !Object.keys(errors).length
+  // an edit that loads the same thing (same address and login) only renames
+  const unchanged =
+    !!edit &&
+    !!source &&
+    (source === edit.source ||
+      (!source.includes('\n') &&
+        sourceKey(source) === sourceKey(edit.source) &&
+        detect(source).pass === detect(edit.source).pass))
+
+  /* ---------- a quick test of a login, without saving it as a check ---------- */
+  const tested = test && test.for === source ? test : null
+  const runTest = async (): Promise<void> => {
+    if (!account) return
+    const at = source
+    setTest({ for: at })
+    const info =
+      'user' in account
+        ? await window.api.xtreamInfo({ ...account, save: false })
+        : await window.api.stalkerInfo({ ...account, save: false })
+    setTest((t) => (t?.for === at ? { for: at, ...accountLine(info) } : t))
+  }
+
+  /* ---------- files: chosen or dropped ---------- */
+  const takeFile = async (path: string): Promise<void> => {
+    setStep('file')
+    setFile({ path })
+    const info = await window.api.player.fileInfo(path)
+    setFile((f) => (f?.path === path ? { path, ...info } : f))
+  }
+  // the file of a playlist being edited: read what it holds now
+  const editPath = init.path
+  useEffect(() => {
+    if (!editPath) return
+    void window.api.player
+      .fileInfo(editPath)
+      .then((info) => setFile((f) => (f?.path === editPath ? { path: editPath, ...info } : f)))
+  }, [editPath])
+  const pick = async (): Promise<void> => {
+    const p = await window.api.player.pickM3u()
+    if (p) void takeFile(p)
+  }
+  const onDrop = (e: React.DragEvent): void => {
+    e.preventDefault()
+    setDrag(false)
+    const f = e.dataTransfer.files[0]
+    if (!f) return
+    const path = window.api.player.pathOf(f)
+    if (/\.m3u8?$/i.test(path)) void takeFile(path)
+    else
+      void f.text().then((t) => {
+        setStep('text')
+        setText(t)
+      })
+  }
+
+  const go = (s: AddStep): void => {
+    setStep(s)
+    setTried(false)
+    setTouched(new Set())
+  }
+  /* ---------- the playlist's own programme guide (edit only) ---------- */
+  const gkey = edit?.key
+  const overrides = useSettings((x) => x.epgOverride)
+  const openLib = usePlayer((x) => x.lib)
+  const [guide, setGuide] = useState((gkey && overrides[gkey]) || '')
+  const fromList = openLib?.key === gkey && !overrides[gkey!] ? openLib?.epgUrl : ''
+  const guideChanged = !!gkey && guide.trim() !== (overrides[gkey] ?? '')
+  const saveGuide = (): void => {
+    if (!gkey || !guideChanged) return
+    const o = { ...settings.get().epgOverride }
+    if (guide.trim()) o[gkey] = guide.trim()
+    else delete o[gkey]
+    setSettings({ epgOverride: o })
+  }
+
+  const submit = (): void => {
+    if (dup && !edit) {
+      onClose()
+      return void openSource(dup.source)
+    }
+    if (!valid) {
+      setTried(true)
+      requestAnimationFrame(() =>
+        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      )
+      return
+    }
+    onClose()
+    const name = title.trim()
+    if (edit) {
+      saveGuide()
+      if (!unchanged) return replaceSource(edit.source, source, name)
+      renameSource(edit.source, name)
+      // a new guide for the playlist on screen: open it again to use it
+      if (guideChanged && player.get().source === edit.source) void openSource(edit.source)
+      return
+    }
+    void openSource(source, false, name || undefined)
+  }
+
+  const T = ADD_TYPES.find((t) => t.step === step)!
+  const login = step === 'xtream' || step === 'stalker' || (step === 'link' && !!account)
+
+  return (
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={(e) => (e.preventDefault(), submit())}
+      onDragEnter={(e) => (e.preventDefault(), setDrag(true))}
+      onDragOver={(e) => e.preventDefault()}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDrag(false)}
+      onDrop={onDrop}
+      className="relative flex min-h-0 flex-col"
+    >
+      <ModalHeader
+        title={edit ? 'Edit playlist' : step === 'link' ? 'Add a playlist' : T.label}
+        sub={
+          edit
+            ? edit.title
+            : step === 'link'
+              ? 'Paste the link your provider gave you.'
+              : step === 'file'
+                ? 'Choose or drop a .m3u or .m3u8 file.'
+                : undefined
+        }
+        onClose={onClose}
+      />
+
+      <div className="thin-scroll min-h-0 space-y-4 overflow-y-auto px-6 py-5">
+        {step === 'link' && (
+          <>
+            <Field
+              label="Playlist link"
+              value={link}
+              set={(v) => {
+                setLink(v)
+                setPlain(false)
+              }}
+              onBlur={touch('link')}
+              placeholder="http://provider.tld/get.php?username=…&password=…"
+              autoFocus={!edit}
+              mono
+              error={shows('link') ? errors.link : ''}
+            />
+            {d && (
+              <div className="-mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px]">
+                <span className="text-muted">Detected:</span>
+                <span className="font-medium">
+                  {linkAs === 'xtream'
+                    ? `Xtream Codes login (user ${d.user} on ${hostOf(d.url)})`
+                    : linkAs === 'stalker'
+                      ? `Stalker portal${d.mac ? ` with MAC ${d.mac}` : ''}`
+                      : xtLink
+                        ? 'M3U playlist, read as a plain link'
+                        : 'M3U playlist'}
+                </span>
+                {xtLink && (
+                  <button
+                    type="button"
+                    onClick={() => setPlain(!plain)}
+                    className="text-accent font-medium hover:underline"
+                  >
+                    {plain ? 'Use as an Xtream login' : 'Use as a plain link instead'}
+                  </button>
+                )}
+              </div>
+            )}
+            {linkAs === 'stalker' && !d?.mac && (
+              <Field
+                label="MAC address"
+                value={linkMac}
+                set={(v) => setLinkMac(formatMac(v))}
+                onBlur={touch('linkMac')}
+                placeholder="e.g. 00:1A:79:12:34:56"
+                mono
+                error={shows('linkMac') ? errors.linkMac : ''}
+              />
+            )}
+          </>
+        )}
+
+        {step === 'xtream' && (
+          <>
+            <Field
+              label="Server"
+              value={server}
+              set={setServer}
+              onBlur={touch('server')}
+              placeholder="http://server.tld:8080"
+              autoFocus={!edit}
+              error={shows('server') ? errors.server : ''}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <Field
+                label="Username"
+                value={user}
+                set={setUser}
+                onBlur={touch('user')}
+                error={shows('user') ? errors.user : ''}
+              />
+              <Field
+                label="Password"
+                value={pass}
+                set={setPass}
+                onBlur={touch('pass')}
+                type={showPw ? 'text' : 'password'}
+                error={shows('pass') ? errors.pass : ''}
+                suffix={
+                  <button
+                    type="button"
+                    title={showPw ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPw(!showPw)}
+                    className="grid h-7 w-7 place-items-center rounded-md text-faint hover:text-[var(--text)]"
+                  >
+                    {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                }
+              />
+            </div>
+          </>
+        )}
+
+        {step === 'stalker' && (
+          <>
+            <Field
+              label="Portal address"
+              value={portal}
+              set={setPortal}
+              onBlur={touch('portal')}
+              placeholder="http://portal.tld/stalker_portal/c/"
+              autoFocus={!edit}
+              error={shows('portal') ? errors.portal : ''}
+            />
+            <Field
+              label="MAC address"
+              value={mac}
+              set={(v) => setMac(formatMac(v))}
+              onBlur={touch('mac')}
+              placeholder="e.g. 00:1A:79:12:34:56"
+              mono
+              error={shows('mac') ? errors.mac : ''}
+            />
+          </>
+        )}
+
+        {step === 'file' &&
+          (file ? (
+            <div
+              className={clsx(
+                'flex items-center gap-3 rounded-xl border px-3.5 py-3',
+                errors.file && shows('file') ? 'border-bad/60' : 'border-line'
+              )}
+            >
+              <span className="grid h-10 w-10 flex-none place-items-center rounded-lg bg-[var(--surface-2)] text-muted">
+                <FileText size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13.5px] font-medium" title={file.path}>
+                  {file.path.split(/[\\/]/).pop()}
+                </div>
+                <div className="truncate text-[12px] text-muted">
+                  {file.error ? (
+                    <span className="text-bad">{file.error}</span>
+                  ) : file.size == null ? (
+                    'Reading…'
+                  ) : (
+                    [
+                      sizeText(file.size),
+                      file.entries != null && `${file.entries.toLocaleString()} entries`,
+                      file.title && `named “${file.title}”`
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  )}
+                </div>
+              </div>
+              <Button size="sm" onClick={() => void pick()}>
+                Change
+              </Button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void pick()}
+              aria-invalid={!!errors.file && shows('file')}
+              className={clsx(
+                'flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-9 text-center transition-colors hover:bg-[var(--surface-2)]',
+                errors.file && shows('file') ? 'border-bad/60' : 'border-[var(--line-2)]'
+              )}
+            >
+              <FolderOpen size={24} className="text-muted" />
+              <span className="text-[13.5px] font-medium">Choose a playlist file</span>
+              <span className="text-[12px] text-faint">or drop it here · .m3u or .m3u8</span>
+            </button>
+          ))}
+
+        {step === 'text' && (
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-[12px] font-medium text-muted">Playlist text</span>
+              <button
+                type="button"
+                onClick={() =>
+                  void navigator.clipboard
+                    .readText()
+                    .then((t) => t && setText(t))
+                    .catch(() => {})
+                }
+                className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-muted hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+              >
+                <ClipboardPaste size={13} /> Paste from clipboard
+              </button>
+            </div>
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onBlur={touch('text')}
+              autoFocus={!edit}
+              rows={8}
+              spellCheck={false}
+              aria-invalid={!!errors.text && shows('text')}
+              placeholder={'#EXTM3U\n#EXTINF:-1 group-title="News",Channel name\nhttp://…'}
+              className={clsx(
+                'field mono w-full resize-none px-3 py-2.5 text-[12px] placeholder:text-faint placeholder:opacity-70',
+                errors.text && shows('text') && 'border-bad/60'
+              )}
+            />
+            <div className="mt-1 text-[12px]">
+              {errors.text && shows('text') ? (
+                <span className="text-bad">{errors.text}</span>
+              ) : text.trim() ? (
+                <span className="text-muted">
+                  {(() => {
+                    const st = textStats(text)
+                    return `${st.entries.toLocaleString()} ${st.entries === 1 ? 'channel' : 'channels'}${
+                      st.groups ? ` in ${st.groups} ${st.groups === 1 ? 'group' : 'groups'}` : ''
+                    }`
+                  })()}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        )}
+
+        {/* a login can be tried before it is added */}
+        {account && (
+          <div className="flex min-h-8 flex-wrap items-center gap-2.5">
+            <Button
+              size="sm"
+              icon={tested && !tested.text ? <Spinner /> : <PlugZap size={14} />}
+              disabled={!!tested && !tested.text}
+              onClick={() => void runTest()}
+            >
+              {tested?.text ? 'Test again' : 'Test connection'}
+            </Button>
+            <AnimatePresence mode="wait">
+              {tested?.text && (
+                <motion.span
+                  key={tested.text}
+                  initial={{ opacity: 0, x: -4 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  className={clsx(
+                    'flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px]',
+                    tested.ok ? 'text-[var(--text)]' : 'text-bad'
+                  )}
+                >
+                  {tested.ok ? (
+                    <CircleCheck size={14} className="flex-none text-ok" />
+                  ) : (
+                    <CircleAlert size={14} className="flex-none" />
+                  )}
+                  <span className="min-w-0">{tested.text}</span>
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+
+        {dup && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-line bg-[var(--surface-2)] px-3.5 py-2.5 text-[12.5px]">
+            <CircleAlert size={15} className="mt-px flex-none text-muted" />
+            <span className="min-w-0 flex-1">
+              {edit ? (
+                <>
+                  <b className="font-semibold">“{dup.title}”</b> already uses this address.
+                </>
+              ) : (
+                <>
+                  You already have this playlist as <b className="font-semibold">“{dup.title}”</b>.
+                </>
+              )}
+            </span>
+          </div>
+        )}
+
+        {(edit || !dup) && (
+          <Field
+            label={edit ? 'Name' : 'Name (optional)'}
+            value={title}
+            set={setTitle}
+            onBlur={touch('title')}
+            placeholder={suggest || 'A name for this playlist'}
+            autoFocus={!!edit && adding.focus !== 'guide'}
+            error={shows('title') ? errors.title : ''}
+          />
+        )}
+
+        {edit && (
+          <div>
+            <Field
+              label="Programme guide (optional)"
+              value={guide}
+              set={setGuide}
+              autoFocus={adding.focus === 'guide'}
+              disabled={!gkey}
+              placeholder={
+                !gkey
+                  ? 'Open this playlist once to set its guide'
+                  : fromList
+                    ? `From the playlist: ${fromList.replace(/password=[^&]+/, 'password=•••')}`
+                    : 'From the playlist, if it has one'
+              }
+              mono={!!guide}
+              suffix={
+                gkey ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      const f = await window.api.player.pickXmltv()
+                      if (f) setGuide(f)
+                    }}
+                  >
+                    Choose a file…
+                  </Button>
+                ) : undefined
+              }
+            />
+            <p className="mt-1 text-[12px] text-faint">
+              An XMLTV link (.xml or .xml.gz) or a file. Leave empty to use the playlist’s own.
+            </p>
+          </div>
+        )}
+
+        {login && (
+          <p className="flex items-center gap-1.5 text-[12px] text-faint">
+            <Lock size={12} /> Logins are saved only on this computer.
+          </p>
+        )}
+
+        {!edit && step === 'link' && (
+          <div className="border-t border-line pt-4">
+            <div className="mb-2 text-[12px] text-muted">Or add another way</div>
+            <div className="flex flex-wrap gap-1.5">
+              {ADD_TYPES.filter((t) => t.step !== 'link').map((t) => (
+                <button
+                  key={t.step}
+                  type="button"
+                  onClick={() => go(t.step)}
+                  title={t.sub}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[12.5px] text-muted hover:border-[var(--line-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+                >
+                  <t.icon size={14} /> {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 border-t border-line px-6 py-4">
+        {!edit && step !== 'link' && (
+          <Button variant="ghost" icon={<ChevronLeft size={15} />} onClick={() => go('link')}>
+            Back
+          </Button>
+        )}
+        {edit && (
+          <Button
+            variant="danger"
+            onClick={() => void removeSource(edit).then((gone) => gone && onClose())}
+          >
+            Remove
+          </Button>
+        )}
+        <div className="flex-1" />
+        <Button variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          variant="primary"
+          icon={edit && source && !unchanged ? <RefreshCw size={14} /> : undefined}
+        >
+          {dup && !edit
+            ? 'Open it'
+            : edit
+              ? source && !unchanged
+                ? 'Save and reload'
+                : 'Save'
+              : 'Add playlist'}
+        </Button>
+      </div>
+
+      {/* a file dragged over the dialog */}
+      <AnimatePresence>
+        {drag && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="pointer-events-none absolute inset-2 grid place-items-center rounded-xl border-2 border-dashed border-[var(--accent)] bg-[var(--bg)]/90 text-[14px] font-medium"
+          >
+            Drop the playlist file to add it
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </form>
+  )
+}
+
+function Field(p: {
+  label: string
+  value: string
+  set: (v: string) => void
+  onBlur?: () => void
+  placeholder?: string
+  type?: string
+  autoFocus?: boolean
+  disabled?: boolean
+  error?: string
+  mono?: boolean
+  suffix?: React.ReactNode
+}): React.JSX.Element {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[12px] font-medium text-muted">{p.label}{p.required && <span className="text-bad"> *</span>}</span>
-      <span className={clsx('flex items-center gap-2 rounded-xl bg-panel2 px-3 ring-1 transition-shadow focus-within:ring-[var(--accent)]/70', p.error ? 'ring-bad/60' : 'ring-line')}>
-        <input value={p.value} onChange={(e) => p.set(e.target.value)} type={p.type ?? 'text'} placeholder={p.placeholder} autoFocus={p.autoFocus} spellCheck={false} className="h-10 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint" />
+      <span className="mb-1.5 block text-[12px] font-medium text-muted">{p.label}</span>
+      <span
+        className={clsx('field flex items-center gap-2 pl-3 pr-1.5', p.error && 'border-bad/60')}
+      >
+        <input
+          value={p.value}
+          onChange={(e) => p.set(e.target.value)}
+          onBlur={p.onBlur}
+          type={p.type ?? 'text'}
+          placeholder={p.placeholder}
+          autoFocus={p.autoFocus}
+          disabled={p.disabled}
+          spellCheck={false}
+          autoComplete="off"
+          aria-invalid={!!p.error}
+          className={clsx(
+            'h-10 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint placeholder:opacity-70',
+            p.mono && 'mono text-[12.5px]'
+          )}
+        />
         {p.suffix}
       </span>
-      {p.error && <span className="mt-1 block text-[11.5px] text-bad">{p.error}</span>}
+      {p.error && <span className="mt-1 block text-[12px] text-bad">{p.error}</span>}
     </label>
   )
 }

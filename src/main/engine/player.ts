@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
-import type { PEpg, PItem, PLibrary, PSection, PSeries } from '../../shared/types'
+import type { LoadStep, PEpg, PItem, PLibrary, PSection, PSeries } from '../../shared/types'
+import { fileName, linkName, ownName, stalkerName, xtreamName } from '../../shared/playlistName'
 import { detect } from './detect'
 import { loadText, parseM3U, VOD } from './m3u'
+import { groupShows, looksLikeEpisode } from './shows'
 import { session } from './stalker'
 import { xtreamApi, xtreamParts } from './xtream'
 
@@ -18,28 +20,136 @@ const b64 = (t: unknown): string => {
     return v
   }
 }
+export type LoadReport = (steps: LoadStep[], pct: number) => void
+
+const mb = (n: number): string =>
+  n < 1_048_576
+    ? `${Math.max(1, Math.round(n / 1024))} KB`
+    : `${(n / 1_048_576).toFixed(n < 10_485_760 ? 1 : 0)} MB`
+const count = (n: number, what: string): string => `${n.toLocaleString('en-US')} ${what}`
+
+/** The steps of opening a playlist: what is happening, how far it got (reported a few times a second). */
+class Steps {
+  steps: LoadStep[]
+  part: number[]
+  private timer: NodeJS.Timeout | null = null
+  constructor(
+    labels: string[],
+    private report?: LoadReport,
+    /** how much of the whole each step is (downloads take most of the time) */
+    private weight: number[] = labels.map(() => 1)
+  ) {
+    this.steps = labels.map((label) => ({ label, state: 'wait' }))
+    this.part = labels.map(() => 0)
+  }
+  run(i: number, detail?: string): void {
+    this.steps[i] = { ...this.steps[i], state: 'run', detail }
+    this.emit()
+  }
+  done(i: number, detail?: string): void {
+    this.steps[i] = { ...this.steps[i], state: 'done', detail }
+    this.part[i] = 1
+    this.emit(true)
+  }
+  fail(i: number, detail?: string): void {
+    this.steps[i] = { ...this.steps[i], state: 'fail', detail }
+    this.part[i] = 1
+    this.emit(true)
+  }
+  /** a download inside step i: bytes so far and the expected total */
+  bytes(i: number): (got: number, total: number) => void {
+    return (got, total) => {
+      if (total) this.part[i] = Math.min(0.95, got / total)
+      this.steps[i] = {
+        ...this.steps[i],
+        state: 'run',
+        detail: total ? `${mb(got)} of ${mb(total)}` : mb(got)
+      }
+      this.emit()
+    }
+  }
+  private emit(now = false): void {
+    if (!this.report) return
+    if (now) {
+      if (this.timer) clearTimeout(this.timer)
+      this.timer = null
+      return this.send()
+    }
+    this.timer ??= setTimeout(() => {
+      this.timer = null
+      this.send()
+    }, 150)
+  }
+  private send(): void {
+    const all = this.weight.reduce((a, b) => a + b, 0)
+    const got = this.part.reduce((a, p, i) => a + p * this.weight[i], 0)
+    const pct = Math.round((100 * got) / all)
+    this.report?.(
+      this.steps.map((s) => ({ ...s })),
+      Math.min(99, pct)
+    )
+  }
+}
+
 function section(items: PItem[]): { groups: string[]; items: PItem[] } {
   return { groups: [...new Set(items.map((i) => i.group).filter(Boolean))], items }
 }
 
 /** Load everything a source offers into a library the player can browse. */
-export async function loadLibrary(source: string, fmt: 'ts' | 'm3u8' = 'ts'): Promise<PLibrary> {
+export async function loadLibrary(
+  source: string,
+  fmt: 'ts' | 'm3u8' = 'ts',
+  report?: LoadReport
+): Promise<PLibrary> {
+  // "#m3u" on a link: read it as a plain playlist even when it looks like an Xtream account
+  if (/^https?:\/\/\S+#m3u$/i.test(source.trim()))
+    return m3uLibrary(source.trim().slice(0, -4), report).catch((e: Error): PLibrary => ({
+      error: e.message,
+      key: '',
+      kind: 'm3u',
+      title: '',
+      sections: {}
+    }))
   const first = source.trim().split(/\s*\n\s*/)
   const d = detect(first.length > 1 && !first[0].startsWith('#') ? first.join(' ') : first[0])
   try {
     if (d.kind === 'xtream' && d.user && d.pass)
-      return await xtreamLibrary(d.url, d.user, d.pass, fmt)
-    if (d.kind === 'stalker' && d.mac) return await stalkerLibrary(d.url, d.mac)
-    return await m3uLibrary(source)
+      return await xtreamLibrary(d.url, d.user, d.pass, fmt, report)
+    if (d.kind === 'stalker' && d.mac) return await stalkerLibrary(d.url, d.mac, report)
+    return await m3uLibrary(source, report)
   } catch (e) {
     return { error: (e as Error).message, key: '', kind: 'm3u', title: '', sections: {} }
   }
 }
 
-async function m3uLibrary(source: string): Promise<PLibrary> {
-  const text = await loadText(source.trim())
+async function m3uLibrary(source: string, report?: LoadReport): Promise<PLibrary> {
+  const remote = /^https?:/i.test(source.trim())
+  const st = new Steps(
+    [
+      remote ? 'Downloading the playlist' : 'Reading the playlist',
+      'Finding channels',
+      'Sorting live TV, films and series'
+    ],
+    report,
+    remote ? [8, 1, 1] : [2, 1, 1]
+  )
+  st.run(0)
+  let text: string
+  try {
+    text = await loadText(source.trim(), st.bytes(0))
+  } catch (e) {
+    st.fail(0, (e as Error).message)
+    throw e
+  }
+  st.done(0, remote ? mb(text.length) : undefined)
+  st.run(1)
   const { header, entries } = parseM3U(text)
-  if (!entries.length) throw new Error('No channels found in this playlist')
+  if (!entries.length) {
+    st.fail(1, 'none found')
+    throw new Error('No channels found in this playlist')
+  }
+  st.done(1, count(entries.length, 'entries'))
+  st.run(2)
   const live: PItem[] = []
   const movies: PItem[] = []
   const series: PItem[] = []
@@ -53,7 +163,9 @@ async function m3uLibrary(source: string): Promise<PLibrary> {
       ref: e.tvg_id
     }
     if (/\/series\//i.test(e.url)) series.push(it)
-    else if (VOD.test(e.url)) movies.push(it)
+    // a file named like an episode ("… S01E02") belongs with the series, not the films
+    else if (VOD.test(e.url))
+      (!/\/movie\//i.test(e.url) && looksLikeEpisode(e.name) ? series : movies).push(it)
     else live.push(it)
   })
   const isUrl = /^https?:/i.test(source.trim())
@@ -61,13 +173,31 @@ async function m3uLibrary(source: string): Promise<PLibrary> {
   const sections: PLibrary['sections'] = {}
   if (live.length) sections.live = section(live)
   if (movies.length) sections.movies = section(movies)
-  // series episodes in an M3U are already single files: show them as a playable list
-  if (series.length) sections.series = section(series)
+  // series episodes in an M3U are single files: group them into shows with seasons
+  const grouped = groupShows(series)
+  if (grouped.items.length) sections.series = section(grouped.items)
+  st.done(
+    2,
+    [
+      live.length && count(live.length, 'live'),
+      movies.length && count(movies.length, 'films'),
+      grouped.items.length && count(grouped.items.length, 'series')
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  )
   return {
     key: `m3u:${hash(isUrl || isFile ? source.trim() : text.slice(0, 20000))}`,
     kind: 'm3u',
-    title: isUrl ? new URL(source.trim()).host : isFile ? source.trim().split(/[\\/]/).pop()!.replace(/\.m3u8?$/i, '') : `Pasted playlist (${entries.length})`,
+    title:
+      ownName(text) ||
+      (isUrl
+        ? linkName(source.trim())
+        : isFile
+          ? fileName(source)
+          : `Pasted playlist (${entries.length})`),
     sections,
+    shows: Object.keys(grouped.shows).length ? grouped.shows : undefined,
     epgUrl: (header['url-tvg'] || header['x-tvg-url'] || '').split(',')[0].trim() || undefined
   }
 }
@@ -76,28 +206,64 @@ async function xtreamLibrary(
   server: string,
   user0: string,
   pw0: string,
-  fmt: 'ts' | 'm3u8'
+  fmt: 'ts' | 'm3u8',
+  report?: LoadReport
 ): Promise<PLibrary> {
   const { base, user, pw } = xtreamParts(server, user0, pw0)
-  const api = (a: string, t = 60): Promise<unknown> =>
-    xtreamApi(base, user, pw, a, t).then((r) => r.data)
-  const info = (await api('', 20)) as Obj | null
+  const st = new Steps(['Signing in', 'Live channels', 'Films', 'Series'], report, [1, 3, 3, 3])
+  const api = (a: string, t = 60, step?: number): Promise<unknown> =>
+    xtreamApi(base, user, pw, a, t, step === undefined ? undefined : st.bytes(step)).then(
+      (r) => r.data
+    )
+  st.run(0)
+  let info: Obj | null
+  try {
+    info = (await api('', 20)) as Obj | null
+  } catch (e) {
+    st.fail(0, (e as Error).message)
+    throw e
+  }
   const ui = (info?.user_info ?? {}) as Obj
-  if (!info || s(ui.auth) === '0') throw new Error('Login refused by the server')
+  if (!info || s(ui.auth) === '0') {
+    st.fail(0, 'refused')
+    throw new Error('Login refused by the server')
+  }
+  const exp = Number(ui.exp_date) * 1000
+  st.done(
+    0,
+    exp
+      ? `account until ${new Date(exp).toLocaleDateString('en-GB', { dateStyle: 'medium' })}`
+      : 'ok'
+  )
   const p = `${encodeURIComponent(user)}/${encodeURIComponent(pw)}`
   const names = async (a: string): Promise<Map<string, string>> =>
     new Map(arr(await api(a, 30)).map((c) => [s(c.category_id), s(c.category_name)]))
-  const [lc, vc, sc, ls, vs, ss] = await Promise.all([
-    names('get_live_categories'),
-    names('get_vod_categories'),
-    names('get_series_categories'),
-    api('get_live_streams', 120).then(arr),
-    api('get_vod_streams', 120)
-      .then(arr)
-      .catch(() => []),
-    api('get_series', 120)
-      .then(arr)
-      .catch(() => [])
+  // each kind of content is one step: its categories and its list, fetched side by side
+  const part = async (
+    i: number,
+    cats: string,
+    list: string,
+    what: string,
+    optional: boolean
+  ): Promise<[Map<string, string>, Obj[]]> => {
+    st.run(i)
+    try {
+      const [c, l] = await Promise.all([names(cats), api(list, 120, i).then(arr)])
+      st.done(i, count(l.length, what))
+      return [c, l]
+    } catch (e) {
+      if (!optional) {
+        st.fail(i, (e as Error).message)
+        throw e
+      }
+      st.fail(i, 'not available')
+      return [new Map(), []]
+    }
+  }
+  const [[lc, ls], [vc, vs], [sc, ss]] = await Promise.all([
+    part(1, 'get_live_categories', 'get_live_streams', 'channels', false),
+    part(2, 'get_vod_categories', 'get_vod_streams', 'films', true),
+    part(3, 'get_series_categories', 'get_series', 'series', true)
   ])
   const order = (m: Map<string, string>, items: PItem[]): { groups: string[]; items: PItem[] } => {
     const used = new Set(items.map((i) => i.group))
@@ -143,16 +309,30 @@ async function xtreamLibrary(
   return {
     key: `xt:${hash(`${base}|${user}`)}`,
     kind: 'xtream',
-    title: `${new URL(base).host} · ${user}`,
+    title: xtreamName(base, user),
     sections,
     epgUrl: `${base}/xmltv.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pw)}`,
     timeshift: `${base}/timeshift/${p}`
   }
 }
 
-async function stalkerLibrary(portal: string, mac: string): Promise<PLibrary> {
-  const st = await session(portal, mac)
-  const [genres, data] = await Promise.all([st.genres(), st.allChannels()])
+async function stalkerLibrary(portal: string, mac: string, report?: LoadReport): Promise<PLibrary> {
+  const steps = new Steps(['Signing in to the portal', 'Channels and categories'], report, [1, 4])
+  steps.run(0)
+  let st: Awaited<ReturnType<typeof session>>
+  try {
+    st = await session(portal, mac)
+  } catch (e) {
+    steps.fail(0, (e as Error).message)
+    throw e
+  }
+  steps.done(0, 'ok')
+  steps.run(1)
+  const [genres, data] = await Promise.all([st.genres(), st.allChannels()]).catch((e) => {
+    steps.fail(1, (e as Error).message)
+    throw e
+  })
+  steps.done(1, count(data.length, 'channels'))
   const live: PItem[] = data.map((c, i) => ({
     id: `k${s(c.id) || i}`,
     name: s(c.name),
@@ -168,7 +348,7 @@ async function stalkerLibrary(portal: string, mac: string): Promise<PLibrary> {
   return {
     key: `st:${hash(`${portal}|${mac.toUpperCase()}`)}`,
     kind: 'stalker',
-    title: `${new URL(portal).host} · ${mac.toUpperCase()}`,
+    title: stalkerName(portal, mac),
     sections: {
       live: {
         groups: [...genres.values()]

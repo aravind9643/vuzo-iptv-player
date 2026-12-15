@@ -1,5 +1,5 @@
-appId: com.aravind.iptvplayer
-productName: IPTV Player
+appId: com.aravind.vuzo
+productName: Vuzo IPTV Player
 directories:
   buildResources: build
 files:
@@ -12,31 +12,31 @@ files:
 asarUnpack:
   - resources/**
 win:
-  executableName: iptv-checker-desktop
+  executableName: Vuzo
 nsis:
-  artifactName: ${name}-${version}-setup.${ext}
+  artifactName: Vuzo-IPTV-Player-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+    - NSCameraUsageDescription: Vuzo IPTV Player needs access to the device's camera.
+    - NSMicrophoneUsageDescription: Vuzo IPTV Player needs access to the device's microphone.
+    - NSDocumentsFolderUsageDescription: Vuzo IPTV Player needs access to the user's Documents folder.
+    - NSDownloadsFolderUsageDescription: Vuzo IPTV Player needs access to the user's Downloads folder.
   notarize: false
 dmg:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: Vuzo-IPTV-Player-${version}.${ext}
 linux:
   target:
     - AppImage
     - snap
     - deb
-  maintainer: electronjs.org
+  maintainer: Aravind Merugu
   category: Utility
 appImage:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: Vuzo-IPTV-Player-${version}.${ext}
 npmRebuild: false
 publish:
   provider: generic

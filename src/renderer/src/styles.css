@@ -1,57 +1,95 @@
 @import 'tailwindcss';
 
-/* ---------- design tokens ---------- */
+/* Variants driven by the <html> class: light theme, reduced motion. */
+@custom-variant light (&:where(.light, .light *));
+
+/* ================================================================
+   Design tokens
+   Surfaces step up in lightness (bg → surface → surface-2 → surface-3).
+   The accent comes from a preset (see lib/appearance.ts) and is set as
+   --accent-base / --accent-2-base on <html>.
+   ================================================================ */
 @theme {
-  --font-sans: 'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Inter', system-ui, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', 'Inter', system-ui, sans-serif;
   --font-mono: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
   --color-ok: #22c55e;
   --color-warn: #f59e0b;
   --color-bad: #f43f5e;
   --color-orange: #f97316;
+  --color-violet: #8b5cf6;
   --color-mute: #8b93a7;
-  --color-brand-1: #ff6a3d;
-  --color-brand-2: #ffb547;
-  --color-brand-3: #22d3ee;
+  --color-live: #ff3b5c;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @theme inline {
   --color-line: var(--line);
   --color-line-2: var(--line-2);
+  --color-brand-1: var(--accent);
+  --color-brand-2: var(--accent-2);
+  --color-brand-3: var(--accent-2);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
 }
 
 :root {
   color-scheme: dark;
-  --bg: #0d0c0f;
-  --bg-2: #141217;
-  --panel: rgba(30, 27, 33, 0.74);
-  --panel-solid: #1a171d;
+  --accent-base: #8b7cff;
+  --accent-2-base: #d06bff;
+
+  --bg: #09090d;
+  --bg-2: #0d0d12;
+  --sidebar: #0c0c11;
+  --surface: #121218;
+  --surface-2: #191920;
+  --surface-3: #22222b;
+  --line: rgba(255, 255, 255, 0.065);
+  --line-2: rgba(255, 255, 255, 0.115);
+  --text: #f4f4f7;
+  --muted: #a4a4b3;
+  --faint: #6e6e7d;
+
+  --accent: var(--accent-base);
+  --accent-2: var(--accent-2-base);
+  --accent-text: var(--accent-base);
+  --on-accent: #0b0a12;
+  --accent-soft: color-mix(in oklab, var(--accent) 15%, transparent);
+  --accent-line: color-mix(in oklab, var(--accent) 45%, transparent);
+  /* no glows: flat colours only */
+  --glow: transparent;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.035) inset, 0 12px 32px -14px rgba(0, 0, 0, 0.7);
+  --shadow-pop: 0 0 0 1px var(--line-2), 0 28px 70px -18px rgba(0, 0, 0, 0.85);
+
+  /* legacy names, still used by the link checker screens */
+  --panel: var(--surface);
+  --panel-solid: var(--surface);
   --panel-2: rgba(255, 255, 255, 0.035);
-  --line: rgba(255, 255, 255, 0.075);
-  --line-2: rgba(255, 255, 255, 0.13);
-  --text: #f2ede8;
-  --muted: #a59d97;
-  --faint: #6d6560;
-  --accent: #ff8a5c;
-  --accent-soft: rgba(255, 138, 92, 0.13);
-  --glow: rgba(255, 106, 61, 0.35);
-  --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px -12px rgba(0, 0, 0, 0.6);
 }
 :root.light {
   color-scheme: light;
-  --bg: #f7f3ef;
-  --bg-2: #efe9e3;
-  --panel: rgba(255, 255, 255, 0.78);
-  --panel-solid: #ffffff;
-  --panel-2: rgba(16, 24, 40, 0.035);
-  --line: rgba(16, 24, 40, 0.08);
-  --line-2: rgba(16, 24, 40, 0.15);
-  --text: #1c1714;
-  --muted: #6b625b;
-  --faint: #a39a93;
-  --accent: #e4572e;
-  --accent-soft: rgba(228, 87, 46, 0.1);
-  --glow: rgba(228, 87, 46, 0.22);
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 12px 32px -16px rgba(16, 24, 40, 0.22);
+  --bg: #f5f5f8;
+  --bg-2: #eeeef3;
+  --sidebar: #ececf2;
+  --surface: #ffffff;
+  --surface-2: #f3f3f7;
+  --surface-3: #e8e8ef;
+  --line: rgba(20, 20, 40, 0.08);
+  --line-2: rgba(20, 20, 40, 0.14);
+  --text: #14141c;
+  --muted: #5d5d6e;
+  --faint: #9a9aab;
+  --accent: color-mix(in oklab, var(--accent-base) 88%, black);
+  --accent-2: color-mix(in oklab, var(--accent-2-base) 88%, black);
+  --accent-text: color-mix(in oklab, var(--accent-base) 62%, black);
+  --accent-soft: color-mix(in oklab, var(--accent-base) 13%, transparent);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 40, 0.08);
+  --shadow: 0 1px 2px rgba(20, 20, 40, 0.05), 0 12px 30px -16px rgba(20, 20, 40, 0.22);
+  --shadow-pop: 0 0 0 1px var(--line-2), 0 24px 60px -18px rgba(20, 20, 40, 0.35);
+  --panel-2: rgba(20, 20, 40, 0.035);
 }
 
 html,
@@ -65,7 +103,9 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 14px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   overflow: hidden;
   user-select: none;
 }
@@ -74,54 +114,60 @@ textarea,
 .selectable {
   user-select: text;
 }
-
-/* ambient background: two slow drifting glows */
-.ambient::before,
-.ambient::after {
-  content: '';
-  position: fixed;
-  z-index: 0;
-  border-radius: 50%;
-  filter: blur(90px);
-  pointer-events: none;
-  opacity: 0.55;
+button {
+  cursor: default;
 }
-.ambient::before {
-  width: 620px;
-  height: 420px;
-  left: -120px;
-  top: -160px;
-  background: radial-gradient(circle, rgba(255, 106, 61, 0.30), transparent 70%);
-  animation: drift 22s ease-in-out infinite alternate;
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
-.ambient::after {
-  width: 560px;
-  height: 420px;
-  right: -140px;
-  top: 30%;
-  background: radial-gradient(circle, rgba(255, 181, 71, 0.14), transparent 70%);
-  animation: drift 28s ease-in-out infinite alternate-reverse;
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
 }
-:root.light .ambient::before,
-:root.light .ambient::after {
-  opacity: 0.35;
-}
-@keyframes drift {
-  to {
-    transform: translate(120px, 80px) scale(1.15);
-  }
+::selection {
+  background: color-mix(in oklab, var(--accent) 40%, transparent);
 }
 
-/* ---------- primitives ---------- */
-.glass {
-  background: var(--panel);
+/* The app's background: one flat colour. */
+.backdrop {
+  background: var(--bg);
+}
+
+/* ---------------- typography ---------------- */
+.display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+/* small section labels: normal case, no letter-spacing */
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ---------------- surfaces ---------------- */
+.card {
+  background: var(--surface);
   border: 1px solid var(--line);
-  backdrop-filter: blur(18px) saturate(140%);
+  border-radius: 16px;
+}
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--line);
   box-shadow: var(--shadow);
 }
-.solid {
-  background: var(--panel-solid);
+.solid,
+.pop {
+  background: var(--surface);
   border: 1px solid var(--line);
+}
+.pop {
+  box-shadow: var(--shadow-pop);
+  border-color: transparent;
+}
+.frost {
+  background: var(--bg);
 }
 .drag {
   -webkit-app-region: drag;
@@ -135,40 +181,46 @@ textarea,
 .text-faint {
   color: var(--faint);
 }
+.text-accent {
+  color: var(--accent-text);
+}
 .border-line {
   border-color: var(--line);
 }
 .bg-panel2 {
   background: var(--panel-2);
 }
+/* flat accent fills (the class names stay so every screen picks them up) */
 .grad-text {
-  background: linear-gradient(90deg, var(--text), var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: inherit;
+}
+.grad-accent {
+  background: var(--accent);
 }
 .grad-btn {
-  background: linear-gradient(135deg, var(--color-brand-1), var(--color-brand-2));
-  box-shadow:
-    0 8px 24px -8px var(--glow),
-    0 1px 0 rgba(255, 255, 255, 0.25) inset;
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .ring-focus:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  border-color: var(--accent-line);
   box-shadow: 0 0 0 4px var(--accent-soft);
 }
 .field {
-  background: var(--panel-2);
+  background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: 12px;
   outline: none;
   transition:
     border-color 0.15s,
-    box-shadow 0.15s;
+    box-shadow 0.15s,
+    background-color 0.15s;
 }
-.field:focus {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+.field:hover {
+  border-color: var(--line-2);
+}
+.field:focus,
+.field:focus-within {
+  border-color: var(--accent-line);
   box-shadow: 0 0 0 4px var(--accent-soft);
 }
 .mono {
@@ -178,62 +230,161 @@ textarea,
   font-variant-numeric: tabular-nums;
 }
 
-/* animated gradient border for the composer */
-.glow-border {
-  position: relative;
+/* ---------------- interactive bits ---------------- */
+/* A card that lifts on hover. CSS only, so a grid of 200 costs nothing. */
+.lift {
+  transition:
+    transform 0.25s var(--ease-out-expo),
+    box-shadow 0.25s,
+    border-color 0.2s;
+  will-change: transform;
 }
-.glow-border::before {
+.lift:hover {
+  transform: translateY(-3px);
+}
+.lift:active {
+  transform: translateY(-1px) scale(0.99);
+}
+.press {
+  transition: transform 0.12s;
+}
+.press:active {
+  transform: scale(0.96);
+}
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 38px;
+  border-radius: 10px;
+  padding: 0 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--muted);
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.nav-item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.nav-item[data-on] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.nav-item[data-on] svg {
+  color: var(--accent-text);
+}
+
+/* One look for "selected" in every list (menu, categories, channels): a tint and a short bar on the left. */
+.is-sel {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.is-sel::before {
   content: '';
   position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1px;
-  background: conic-gradient(
-    from var(--angle),
-    transparent 0 60%,
-    rgba(139, 125, 255, 0.9),
-    rgba(79, 139, 255, 0.9),
-    rgba(34, 211, 238, 0.8),
-    transparent 95%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  animation: spin-angle 6s linear infinite;
-  opacity: 0;
-  transition: opacity 0.4s;
-  pointer-events: none;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 20px;
+  transform: translateY(-50%);
+  border-radius: 0 999px 999px 0;
+  background: var(--accent);
 }
-.glow-border:focus-within::before,
-.glow-border.busy::before {
+
+/* Images fade in once decoded instead of popping. */
+.fade-img {
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.fade-img[data-loaded] {
   opacity: 1;
 }
-@property --angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
+
+/* Page enter: a short fade-up that never blocks the next page. */
+.page-in {
+  animation: page-in 0.32s var(--ease-out-expo) both;
 }
-@keyframes spin-angle {
-  to {
-    --angle: 360deg;
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.fade-in {
+  animation: fade-in 0.25s ease both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
 }
 
+/* EQ bars for "now playing" */
+.eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.eq > i {
+  width: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  animation: eq 0.9s ease-in-out infinite alternate;
+}
+.eq > i:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.eq > i:nth-child(3) {
+  animation-delay: -0.6s;
+}
+@keyframes eq {
+  from {
+    height: 25%;
+  }
+  to {
+    height: 100%;
+  }
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* the checker composer while it works: a plain accent border */
+.glow-border {
+  position: relative;
+  transition: border-color 0.3s;
+}
+.glow-border.busy {
+  border-color: var(--accent-line);
+}
+
 .shimmer {
-  background: linear-gradient(90deg, var(--panel-2) 25%, var(--line-2) 50%, var(--panel-2) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  background: var(--surface-2);
+  animation: shimmer 1.4s ease-in-out infinite;
 }
 @keyframes shimmer {
-  to {
-    background-position: -200% 0;
+  50% {
+    background: var(--surface-3);
   }
 }
 
 mark {
-  background: rgba(245, 158, 11, 0.32);
+  background: color-mix(in oklab, var(--accent) 35%, transparent);
   color: inherit;
   border-radius: 3px;
   padding: 0 1px;
@@ -257,15 +408,104 @@ mark {
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
 
+/* range input in the accent colour */
+input[type='range'] {
+  accent-color: var(--accent);
+}
+
+:root.calm *,
+:root.calm *::before,
+:root.calm *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
 
-.no-scrollbar { scrollbar-width: none; }
-.no-scrollbar::-webkit-scrollbar { display: none; }
+/* home hero: slow push-in on the backdrop, and the slide timer */
+.hero-zoom {
+  animation: hero-zoom 9s linear both;
+}
+@keyframes hero-zoom {
+  from {
+    transform: scale(1.08);
+  }
+}
+.hero-progress {
+  animation: hero-progress 9s linear both;
+}
+@keyframes hero-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+/* indeterminate loading bar under the top bar */
+.loading-bar {
+  width: 40%;
+  animation: loading-bar 1.3s ease-in-out infinite;
+}
+@keyframes loading-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+
+/* Menus, lists and pop-overs (Radix): open from where they were triggered, close quickly */
+.menu {
+  transform-origin: var(
+    --radix-dropdown-menu-content-transform-origin,
+    var(--radix-context-menu-content-transform-origin, var(--radix-select-content-transform-origin))
+  );
+}
+.menu[data-state='open'] {
+  animation: menu-in 0.17s var(--ease-out-expo);
+}
+.menu[data-state='closed'] {
+  animation: menu-out 0.1s ease-in forwards;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-3px);
+  }
+}
+@keyframes menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+/* Settings search: the note shows only when no setting is left */
+.settings-empty {
+  display: none;
+}
+.settings-list:not(:has([data-row])) > .settings-empty {
+  display: block;
+}

@@ -161,6 +161,12 @@ export interface PLibrary {
   epgUrl?: string
   /** Xtream catch-up URL builder pieces */
   timeshift?: string
+  /** M3U series grouped into shows: seasons and episodes by show item id */
+  shows?: Record<string, PSeries>
+  /** when it was last loaded from the server (ms) */
+  fetched?: number
+  /** opened from the copy on disk rather than the server */
+  cached?: boolean
 }
 export interface PEpisode {
   id: string
@@ -184,6 +190,36 @@ export interface PEpg {
   start: number
   end: number
   desc?: string
+}
+
+/** A step of opening a playlist, for the progress shown while it loads. */
+export interface LoadStep {
+  label: string
+  state: 'wait' | 'run' | 'done' | 'fail'
+  detail?: string
+}
+export interface LoadProgress {
+  source: string
+  steps: LoadStep[]
+  /** 0–100 */
+  pct: number
+}
+
+/** One channel checked from the player. */
+export interface HealthRow {
+  id: string
+  status: StreamStatus
+  ms?: number
+  reason: string
+  /** best resolution, when the stream says */
+  res?: string
+}
+export interface HealthEvent {
+  id: string
+  rows: HealthRow[]
+  done: number
+  total: number
+  running: boolean
 }
 
 /* ---------- downloads ---------- */

@@ -51,13 +51,28 @@ export async function unlock(pin: string): Promise<boolean> {
 }
 export const relock = (): void => settings.set({ unlocked: false })
 
+/* Groups are few and items many: remember the answer per group for the current word list. */
+let lockKey = ''
+let words: string[] = []
+const lockCache = new Map<string, boolean>()
+
 /** Is this category hidden by the parental lock right now? */
 export function locked(group: string): boolean {
   const s = settings.get()
   if (!s.pinHash || s.unlocked) return false
-  const g = group.toLowerCase()
-  return s.lockWords
-    .split(',')
-    .map((w) => w.trim().toLowerCase())
-    .some((w) => w && g.includes(w))
+  if (s.lockWords !== lockKey) {
+    lockKey = s.lockWords
+    words = s.lockWords
+      .split(',')
+      .map((w) => w.trim().toLowerCase())
+      .filter(Boolean)
+    lockCache.clear()
+  }
+  let v = lockCache.get(group)
+  if (v === undefined) {
+    const g = group.toLowerCase()
+    v = words.some((w) => g.includes(w))
+    lockCache.set(group, v)
+  }
+  return v
 }

@@ -1,26 +1,58 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { ChevronLeft, ChevronRight, Heart, History, Info, Play, Tv } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  History,
+  Maximize2,
+  Minimize2,
+  Play,
+  Radio,
+  Rows2,
+  Rows4,
+  SearchX
+} from 'lucide-react'
 import clsx from 'clsx'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PEpg, PItem } from '../../../shared/types'
-import { Spinner, useDebounced } from '../components/ui'
+import { Button, Kbd, Spinner } from '../components/ui'
+import { setAppearance, useAppearance } from '../lib/appearance'
 import { programmes, span, useGuideVersion, want } from '../lib/guide'
-import { play, playCatchup, toggleFav, usePlayer, visible, zap } from '../lib/player'
+import { hm, typing, useDebounced, useNow, useViewport } from '../lib/hooks'
+import {
+  FAV,
+  RECENT,
+  play,
+  playCatchup,
+  player,
+  toggleFav,
+  usePlayer,
+  visible,
+  zap
+} from '../lib/player'
 import { useSettings } from '../lib/settings'
+import { getState } from '../lib/store'
+import { type Health, isOff, useHealth, useOffKey } from '../lib/health'
+import { ChannelLogo } from './Cards'
 import { Categories } from './Categories'
+import { HealthButtons, HealthDot, HealthProgress } from './Health'
+import { focusCol } from './listNav'
 import { Screen } from './Screen'
 
-export const hm = (t: number): string => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-const pct = (p: PEpg, now: number): number => Math.min(100, Math.max(0, (100 * (now - p.start)) / (p.end - p.start)))
+const pct = (p: PEpg, now: number): number =>
+  Math.min(100, Math.max(0, (100 * (now - p.start)) / (p.end - p.start)))
 
-/** Ticks every 30 s so progress bars move. */
-export function useNow(ms = 30_000): number {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms)
-    return () => clearInterval(t)
-  }, [ms])
-  return now
+/** "12 min left", "1 h 5 min left" */
+function left(ms: number): string {
+  const m = Math.max(1, Math.ceil(ms / 60000))
+  return m < 60 ? `${m} min left` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''} left`
+}
+
+/** What a channel shows now, and after it. */
+function nowNext(id: string, now: number): { cur?: PEpg; next?: PEpg } {
+  const list = programmes(id) ?? []
+  const cur = list.find((p) => p.start <= now && p.end > now)
+  const next = list.find((p) => p.start >= (cur?.end ?? now))
+  return { cur, next }
 }
 
 /** Live TV: categories · channels with what's on · player with the day's programmes. */
@@ -30,52 +62,272 @@ export function LiveView(): React.JSX.Element {
   const q = useDebounced(usePlayer((s) => s.q))
   const favs = usePlayer((s) => s.favs)
   const recent = usePlayer((s) => s.recent)
+  const live = usePlayer((s) => (s.playing?.section === 'live' ? s.playing.item : null))
+  const liveId = live?.id ?? ''
+  const dense = useAppearance((a) => a.dense)
   const lockKey = useSettings((s) => `${s.pinHash}|${s.unlocked}|${s.lockWords}`)
-  const items = useMemo(() => visible(lib, 'live', group, q, favs, recent), [lib, group, q, favs, recent, lockKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [info, setInfo] = useState<PItem | null>(null)
+  const offKey = useOffKey()
+  const items = useMemo(
+    () => visible(lib, 'live', group, q, favs, recent),
+    // the lock settings and hidden channels change what visible() returns
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lib, group, q, favs, recent, lockKey, offKey]
+  )
+  const all = lib.sections.live?.items
+  const byId = useMemo(() => new Map((all ?? []).map((i) => [i.id, i])), [all])
+
+  // the channel picked in the list: its programmes show, a second click (or Enter) plays it
+  const [sel, setSel] = useState(liveId)
+  const [seen, setSeen] = useState(liveId)
+  if (liveId !== seen) {
+    setSeen(liveId)
+    if (liveId) setSel(liveId)
+  }
+  const selItem = (sel && byId.get(sel)) || null
+  const choose = (it: PItem): void => {
+    if (it.id === sel && it.id !== liveId) void play(it, 'live')
+    else setSel(it.id)
+  }
+
+  const [theater, setTheater] = useState(() => localStorage.getItem('live.theater') === '1')
+  const toggleTheater = (): void => {
+    localStorage.setItem('live.theater', theater ? '0' : '1')
+    setTheater(!theater)
+  }
   useDigits()
+  useEffect(() => {
+    const k = (e: KeyboardEvent): void => {
+      const busy = getState().dialog || player.get().adding || player.get().palette
+      if (e.key !== 't' || typing(e) || e.ctrlKey || e.metaKey || e.altKey || busy) return
+      e.preventDefault()
+      setTheater((t) => {
+        localStorage.setItem('live.theater', t ? '0' : '1')
+        return !t
+      })
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
+
+  const label =
+    group === ''
+      ? 'All channels'
+      : group === FAV
+        ? 'Favourites'
+        : group === RECENT
+          ? 'Recently watched'
+          : group
+  const shown = selItem ?? live
+  const recentLive = useMemo(
+    () =>
+      recent
+        .map((id) => byId.get(id))
+        .filter(Boolean)
+        .slice(0, 6) as PItem[],
+    [recent, byId]
+  )
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <Categories section="live" />
-      <div className="flex min-h-0 flex-1 gap-4 px-5 pb-5">
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <div className="aspect-video max-h-[60%] w-full flex-none overflow-hidden rounded-2xl bg-black shadow-[0_30px_60px_-30px_rgba(0,0,0,.9)] ring-1 ring-line"><Screen /></div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl bg-panel2 ring-1 ring-line"><DayGuide pick={info} /></div>
-        </div>
-        <div className="flex w-[380px] flex-none flex-col overflow-hidden rounded-2xl bg-panel2 ring-1 ring-line">
-          <div className="flex h-12 flex-none items-center justify-between border-b border-line px-4">
-            <span className="text-[13.5px] font-semibold">Channels</span>
-            <span className="tnum rounded-full bg-[var(--line)] px-2 py-0.5 text-[11px] text-muted">{items.length.toLocaleString()}</span>
+    <div className="page-in flex h-full min-h-0">
+      {!theater && <Categories section="live" />}
+      {!theater && (
+        <div className="flex w-[352px] flex-none flex-col border-r border-line">
+          <div className="flex h-12 flex-none items-center gap-1 pl-4 pr-2">
+            <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{label}</span>
+            <span className="tnum mr-1 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-muted">
+              {items.length.toLocaleString()}
+            </span>
+            <HealthButtons items={items} label={label} />
+            <button
+              onClick={() => setAppearance({ dense: !dense })}
+              data-tip={dense ? 'Two lines per channel' : 'One line per channel'}
+              aria-label={dense ? 'Two lines per channel' : 'One line per channel'}
+              className="press grid h-7 w-7 flex-none place-items-center rounded-lg text-muted hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+            >
+              {dense ? <Rows2 size={14} /> : <Rows4 size={14} />}
+            </button>
           </div>
-          <div className="min-h-0 flex-1 pt-1"><Channels items={items} onInfo={setInfo} /></div>
+          <HealthProgress />
+          <div className="min-h-0 flex-1">
+            <Channels
+              items={items}
+              resetKey={`${group}|${q}`}
+              dense={dense}
+              sel={sel}
+              showGroup={group === '' || group === FAV || group === RECENT || !!q}
+              empty={group === FAV ? 'fav' : q ? 'search' : group === RECENT ? 'recent' : 'none'}
+              onChoose={choose}
+              onSelect={setSel}
+            />
+          </div>
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-4 p-4">
+        {live || theater ? (
+          <div
+            className={clsx(
+              'relative w-full flex-none overflow-hidden rounded-2xl bg-black shadow-[0_30px_60px_-30px_rgba(0,0,0,.9)] ring-1 ring-[var(--line)]',
+              theater ? 'min-h-0 flex-1' : 'aspect-video max-h-[62%]'
+            )}
+          >
+            <Screen />
+          </div>
+        ) : selItem ? (
+          <Preview item={selItem} />
+        ) : (
+          <Idle recent={recentLive} />
+        )}
+        {!theater && shown && (
+          <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
+            <DayGuide key={shown.id} item={shown} live={live} />
+          </div>
+        )}
+        {(live || theater) && (
+          <div className="-mt-1 flex flex-none justify-end">
+            <button
+              onClick={toggleTheater}
+              data-tip={theater ? 'Show channels and guide' : 'Video only'}
+              data-key="T"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] text-muted hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+            >
+              {theater ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              {theater ? 'Show channels and guide' : 'Theater mode'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Nothing playing or picked: one panel, with the channels watched last. */
+function Idle({ recent }: { recent: PItem[] }): React.JSX.Element {
+  return (
+    <div className="card grid min-h-0 flex-1 place-items-center p-8">
+      <div className="max-w-[520px] text-center">
+        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--surface-2)] text-muted">
+          <Radio size={22} />
+        </div>
+        <div className="text-[15px] font-semibold">Pick a channel to start watching</div>
+        <div className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
+          Click a channel to see what’s on, and click it again to watch. You can also type its
+          number.
+        </div>
+        {recent.length > 0 && (
+          <div className="mt-7">
+            <div className="eyebrow mb-2.5 text-faint">Watched lately</div>
+            <div className="flex flex-wrap justify-center gap-2">
+              {recent.map((it) => (
+                <button
+                  key={it.id}
+                  onClick={() => void play(it, 'live')}
+                  className="press flex max-w-[220px] items-center gap-2 rounded-xl border border-line bg-[var(--surface)] py-1.5 pl-1.5 pr-3 text-left hover:border-[var(--line-2)] hover:bg-[var(--surface-2)]"
+                >
+                  <ChannelLogo item={it} className="h-8 w-8 rounded-lg" />
+                  <span className="truncate text-[12.5px] font-medium">{it.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** A channel picked but not playing: what's on, and Watch. */
+function Preview({ item }: { item: PItem }): React.JSX.Element {
+  useGuideVersion()
+  const now = useNow()
+  const { cur, next } = nowNext(item.id, now)
+  return (
+    <div className="relative grid aspect-video max-h-[62%] w-full flex-none place-items-center overflow-hidden rounded-2xl bg-[var(--surface)] ring-1 ring-[var(--line)]">
+      <div className="flex max-w-[460px] flex-col items-center px-6 text-center">
+        <ChannelLogo item={item} className="h-16 w-16" />
+        <div className="mt-3 text-[17px] font-semibold">{item.name}</div>
+        {cur ? (
+          <div className="mt-2 w-full">
+            <div className="truncate text-[13px]">{cur.title}</div>
+            <div className="tnum mt-0.5 text-[11.5px] text-faint">
+              {hm(cur.start)} – {hm(cur.end)} · {left(cur.end - now)}
+            </div>
+            <div className="mx-auto mt-2 h-[3px] w-48 overflow-hidden rounded-full bg-[var(--surface-3)]">
+              <div
+                className="h-full rounded-full bg-[var(--accent)]"
+                style={{ width: `${pct(cur, now)}%` }}
+              />
+            </div>
+            {next && (
+              <div className="mt-2 truncate text-[11.5px] text-faint">
+                Next {hm(next.start)} · {next.title}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="mt-1 text-[12px] text-faint">{item.group}</div>
+        )}
+        <div className="mt-5 flex items-center gap-3">
+          <Button variant="primary" onClick={() => void play(item, 'live')}>
+            <Play size={14} fill="currentColor" /> Watch
+          </Button>
+          <span className="text-[11.5px] text-faint">
+            or press <Kbd>Enter</Kbd>
+          </span>
         </div>
       </div>
     </div>
   )
 }
 
-const ROW = 68
-function Channels({ items, onInfo }: { items: PItem[]; onInfo: (i: PItem) => void }): React.JSX.Element {
+const ROW = 64
+const DENSE = 44
+type EmptyKind = 'fav' | 'search' | 'recent' | 'none'
+
+function Channels({
+  items,
+  resetKey,
+  dense,
+  sel,
+  showGroup,
+  empty,
+  onChoose,
+  onSelect
+}: {
+  items: PItem[]
+  /** back to the top when this changes (another category or search) */
+  resetKey: string
+  dense: boolean
+  sel: string
+  /** the second line names the category when there's no programme (All, Favourites, search) */
+  showGroup: boolean
+  empty: EmptyKind
+  onChoose: (i: PItem) => void
+  onSelect: (id: string) => void
+}): React.JSX.Element {
+  const health = useHealth((s) => s.map)
   const lib = usePlayer((s) => s.lib)!
   const source = usePlayer((s) => s.source)
-  const playing = usePlayer((s) => s.playing)
+  const playingId = usePlayer((s) => s.playing?.item.id)
   const favs = usePlayer((s) => s.favs)
+  const favSet = useMemo(() => new Set(favs), [favs])
+  // the number that jumps to a channel: its own, else its place in the playlist
+  const all = lib.sections.live?.items
+  const pos = useMemo(() => new Map((all ?? []).map((i, k) => [i.id, i.num ?? k + 1])), [all])
+  const digits = useMemo(() => {
+    let max = 9
+    for (const n of pos.values()) if (n > max) max = n
+    return String(max).length
+  }, [pos])
+  const h = dense ? DENSE : ROW
   const ref = useRef<HTMLDivElement>(null)
-  const [top, setTop] = useState(0)
-  const [h, setH] = useState(600)
+  const vp = useViewport(ref, h)
   useGuideVersion()
   const now = useNow()
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setH(el.clientHeight))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  useEffect(() => { ref.current?.scrollTo({ top: 0 }) }, [items])
-  const from = Math.max(0, Math.floor(top / ROW) - 6)
-  const to = Math.min(items.length, Math.ceil((top + h) / ROW) + 6)
+    ref.current?.scrollTo({ top: 0 })
+  }, [resetKey])
+  const from = Math.max(0, Math.floor(vp.top / h) - 4)
+  const to = Math.min(items.length, Math.ceil((vp.top + vp.h) / h) + 4)
   const guided = lib.kind !== 'm3u' || !!lib.epgUrl
   useEffect(() => {
     if (!guided || from >= to) return
@@ -83,143 +335,477 @@ function Channels({ items, onInfo }: { items: PItem[]; onInfo: (i: PItem) => voi
     return () => clearTimeout(t)
   }, [lib, source, items, from, to, guided])
 
+  // the keys move focus to a row that may not be drawn yet: focus it once it is
+  const pending = useRef<number | null>(null)
+  useEffect(() => {
+    if (pending.current === null) return
+    const el = ref.current?.querySelector<HTMLElement>(`[data-idx="${pending.current}"]`)
+    if (el) {
+      el.focus({ preventScroll: true })
+      pending.current = null
+    }
+  })
+  const keys = (e: React.KeyboardEvent): void => {
+    const at = Number((document.activeElement as HTMLElement | null)?.dataset.idx ?? -1)
+    const page = Math.max(1, Math.floor(vp.h / h) - 1)
+    let next: number
+    switch (e.key) {
+      case 'ArrowDown':
+        next = at + 1
+        break
+      case 'ArrowUp':
+        next = at < 0 ? 0 : at - 1
+        break
+      case 'PageDown':
+        next = at + page
+        break
+      case 'PageUp':
+        next = at - page
+        break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = items.length - 1
+        break
+      case 'ArrowLeft':
+        if (focusCol('cats')) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+        return
+      default:
+        return
+    }
+    // the video player would take these for the volume or the channel
+    e.preventDefault()
+    e.stopPropagation()
+    if (!items.length) return
+    next = Math.min(items.length - 1, Math.max(0, next))
+    onSelect(items[next].id)
+    const box = ref.current!
+    const top = next * h
+    if (top < box.scrollTop) box.scrollTop = top
+    else if (top + h > box.scrollTop + box.clientHeight) box.scrollTop = top + h - box.clientHeight
+    const el = box.querySelector<HTMLElement>(`[data-idx="${next}"]`)
+    if (el) el.focus({ preventScroll: true })
+    else pending.current = next
+  }
+
+  const drawn = items.slice(from, to)
+  // one row takes Tab: the picked one, else the playing one, else the first on screen
+  const anchor =
+    drawn.find((i) => i.id === sel)?.id ?? drawn.find((i) => i.id === playingId)?.id ?? drawn[0]?.id
+
   return (
-    <div ref={ref} onScroll={(e) => setTop(e.currentTarget.scrollTop)} className="h-full overflow-auto px-2">
-      {!items.length && <div className="p-8 text-center text-[13px] text-muted">Nothing here.</div>}
-      <div style={{ height: items.length * ROW, position: 'relative' }}>
-        {items.slice(from, to).map((it, k) => {
-          const on = it.id === playing?.item.id
-          const fav = favs.includes(it.id)
-          const cur = (programmes(it.id) ?? []).find((p) => p.start <= now && p.end > now)
-          return (
-            <div key={it.id} style={{ top: (from + k) * ROW, height: ROW }} className="absolute inset-x-0 py-0.5">
-              <div onClick={() => void play(it, 'live')} className={clsx('group flex h-full cursor-pointer items-center gap-3 rounded-xl px-2.5 transition-colors', on ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/30' : 'hover:bg-[var(--line)]')}>
-                <div className="relative grid h-11 w-11 flex-none place-items-center overflow-hidden rounded-lg bg-panel2 ring-1 ring-line">
-                  {it.logo ? <img src={it.logo} alt="" loading="lazy" className="h-full w-full object-contain p-0.5" onError={(e) => (e.currentTarget.style.display = 'none')} /> : <Tv size={16} className="text-faint" />}
-                  {on && <Bars />}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className={clsx('truncate text-[13px]', on ? 'font-semibold text-[var(--accent)]' : 'font-medium')}>
-                    {it.num !== undefined && <span className="tnum mr-1 text-faint">{it.num}.</span>}{it.name}
-                  </div>
-                  {cur ? (
-                    <>
-                      <div className="truncate text-[11.5px] text-muted">{cur.title}</div>
-                      <div className="mt-1 flex items-center gap-2">
-                        <span className="tnum text-[10px] text-faint">{hm(cur.start)}</span>
-                        <span className="h-[3px] flex-1 overflow-hidden rounded-full bg-[var(--line)]"><span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${pct(cur, now)}%` }} /></span>
-                        <span className="tnum text-[10px] text-faint">{hm(cur.end)}</span>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="truncate text-[11.5px] text-faint">{guided ? 'No programme information' : it.group}</div>
-                  )}
-                </div>
-                <div className="flex flex-none flex-col items-center gap-0.5">
-                  {guided && <button title="Programme guide" onClick={(e) => { e.stopPropagation(); onInfo(it) }} className="rounded-lg p-1 text-faint opacity-0 hover:text-[var(--text)] group-hover:opacity-100"><Info size={14} /></button>}
-                  <button title={fav ? 'Remove from favourites' : 'Add to favourites'} onClick={(e) => { e.stopPropagation(); toggleFav(it) }} className={clsx('rounded-lg p-1', fav ? 'text-pink-500' : 'text-faint opacity-0 hover:text-pink-400 group-hover:opacity-100')}>
-                    <motion.span animate={{ scale: fav ? [1, 1.35, 1] : 1 }} className="block"><Heart size={14} fill={fav ? 'currentColor' : 'none'} /></motion.span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          )
-        })}
+    <div
+      ref={ref}
+      data-col="items"
+      onKeyDown={keys}
+      className="thin-scroll h-full overflow-y-auto px-2 pb-2"
+    >
+      {!items.length && <NoChannels kind={empty} />}
+      <div style={{ height: items.length * h, position: 'relative' }}>
+        {drawn.map((it, k) => (
+          <ChannelRow
+            key={it.id}
+            it={it}
+            idx={from + k}
+            num={pos.get(it.id)}
+            digits={digits}
+            top={(from + k) * h}
+            h={h}
+            dense={dense}
+            on={it.id === playingId}
+            sel={it.id === sel}
+            anchor={it.id === anchor}
+            fav={favSet.has(it.id)}
+            hl={health[it.id]}
+            showGroup={showGroup}
+            now={now}
+            onChoose={onChoose}
+          />
+        ))}
       </div>
     </div>
   )
 }
 
-export function Bars(): React.JSX.Element {
+function NoChannels({ kind }: { kind: EmptyKind }): React.JSX.Element {
+  const [Icon, title, text] =
+    kind === 'fav'
+      ? [Heart, 'No favourites yet', 'Click the ♥ on a channel to keep it here.']
+      : kind === 'search'
+        ? [SearchX, 'No channels match', 'Try another name, or clear the search.']
+        : kind === 'recent'
+          ? [History, 'Nothing watched yet', 'Channels you watch show up here.']
+          : [Radio, 'No channels here', 'This category is empty.']
   return (
-    <span className="absolute inset-0 grid place-items-center bg-black/55">
-      <span className="flex h-3.5 items-end gap-[2px]">
-        {[0, 1, 2].map((b) => <motion.span key={b} className="w-[3px] rounded-full bg-white" animate={{ height: ['30%', '100%', '45%'] }} transition={{ repeat: Infinity, duration: 0.9, delay: b * 0.15, repeatType: 'mirror' }} />)}
-      </span>
-    </span>
+    <div className="px-6 py-14 text-center">
+      <Icon className="mx-auto mb-2.5 text-faint" size={22} />
+      <div className="text-[13px] font-medium">{title}</div>
+      <div className="mt-1 text-[12px] text-faint">{text}</div>
+    </div>
   )
 }
 
-/** The chosen (or playing) channel's programmes for one day, with catch-up. */
-function DayGuide({ pick }: { pick: PItem | null }): React.JSX.Element {
-  const lib = usePlayer((s) => s.lib)!
-  const source = usePlayer((s) => s.source)
-  const playing = usePlayer((s) => s.playing)
-  const live = playing?.section === 'live' ? playing.item : null
-  const [chosen, setChosen] = useState<PItem | null>(null)
-  useEffect(() => setChosen(pick), [pick])
-  useEffect(() => setChosen(null), [live?.id])
-  const item = chosen ?? live
-  const [day, setDay] = useState(0)
-  const [busy, setBusy] = useState(false)
-  useGuideVersion()
-  const now = useNow()
-  useEffect(() => {
-    if (!item) return
-    setBusy(true)
-    void want(lib, source, [item], ...span()).finally(() => setBusy(false))
-  }, [lib, source, item])
-  useEffect(() => setDay(0), [item?.id])
-  const d0 = new Date(); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() + day)
-  const a = d0.getTime(), b = a + 86400_000
-  const list = (item ? programmes(item.id) ?? [] : []).filter((p) => p.end > a && p.start < b)
-  const listRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    listRef.current?.querySelector('[data-now]')?.scrollIntoView({ block: 'center' })
-  }, [item?.id, day, list.length])
-  const archive = !!lib.timeshift && !!item?.archive
-  const playingId = playing?.catchup ? `${playing.item.id}@${playing.catchup.start}` : ''
-
+const ChannelRow = memo(function ChannelRow({
+  it,
+  idx,
+  num,
+  digits,
+  top,
+  h,
+  dense,
+  on,
+  sel,
+  anchor,
+  fav,
+  hl,
+  showGroup,
+  now,
+  onChoose
+}: {
+  it: PItem
+  idx: number
+  num?: number
+  digits: number
+  top: number
+  h: number
+  dense: boolean
+  /** playing */
+  on: boolean
+  /** picked in the list */
+  sel: boolean
+  /** takes Tab */
+  anchor: boolean
+  fav: boolean
+  hl?: Health
+  showGroup: boolean
+  now: number
+  onChoose: (i: PItem) => void
+}): React.JSX.Element {
+  const { cur } = nowNext(it.id, now)
+  const off = isOff(hl)
+  const sub = off
+    ? `Offline${hl?.why ? ` · ${hl.why}` : ''}`
+    : cur
+      ? cur.title
+      : showGroup
+        ? it.group
+        : ''
+  const heart = (
+    <button
+      title={fav ? 'Remove from favourites' : 'Add to favourites'}
+      tabIndex={-1}
+      onClick={(e) => {
+        e.stopPropagation()
+        toggleFav(it)
+      }}
+      className={clsx(
+        'press -my-1 grid h-6 w-6 flex-none place-items-center rounded-md transition-opacity hover:text-pink-400',
+        fav ? 'text-pink-400' : 'text-faint opacity-40 hover:opacity-100 group-hover:opacity-80'
+      )}
+    >
+      <Heart size={13} fill={fav ? 'currentColor' : 'none'} />
+    </button>
+  )
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 flex-none items-center gap-2 px-4">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[14px] font-semibold">{item ? item.name : 'TV guide'}</div>
+    <div style={{ top, height: h }} className="absolute inset-x-0 py-[2px]">
+      <div
+        role="button"
+        tabIndex={anchor ? 0 : -1}
+        data-nav
+        data-idx={idx}
+        data-on={sel || undefined}
+        aria-current={on || undefined}
+        aria-pressed={sel}
+        onClick={() => onChoose(it)}
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault()
+            e.stopPropagation()
+            void play(it, 'live')
+          }
+        }}
+        className={clsx(
+          'group relative flex h-full cursor-default items-center gap-2.5 rounded-xl pl-1 pr-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+          sel ? 'is-sel' : 'hover:bg-[var(--surface-2)]'
+        )}
+      >
+        <span
+          className="tnum flex-none text-right text-[11px] text-faint"
+          style={{ width: `${digits + 0.5}ch` }}
+        >
+          {num}
+        </span>
+        <div className="relative flex-none">
+          <ChannelLogo
+            item={it}
+            className={clsx(
+              dense ? 'h-8 w-8 rounded-lg' : 'h-11 w-11',
+              off && !on && 'opacity-45 grayscale'
+            )}
+          />
+          <HealthDot h={hl} className="absolute -bottom-0.5 -right-0.5" />
+          {on && (
+            <span
+              className={clsx(
+                'absolute inset-0 grid place-items-center bg-black/55 text-white',
+                dense ? 'rounded-lg' : 'rounded-xl'
+              )}
+            >
+              <span className="eq">
+                <i />
+                <i />
+                <i />
+              </span>
+            </span>
+          )}
         </div>
-        {item && (
-          <div className="flex items-center gap-1">
-            <button onClick={() => setDay(day - 1)} disabled={day <= -7} className="rounded-lg p-1.5 text-muted hover:bg-panel2 disabled:opacity-30"><ChevronLeft size={16} /></button>
-            <span className="w-[150px] text-center text-[12.5px] font-medium">{day === 0 ? 'Today' : day === -1 ? 'Yesterday' : day === 1 ? 'Tomorrow' : ''}{Math.abs(day) <= 1 ? ', ' : ''}{d0.toLocaleDateString([], { weekday: Math.abs(day) > 1 ? 'long' : undefined, day: 'numeric', month: 'short' })}</span>
-            <button onClick={() => setDay(day + 1)} disabled={day >= 3} className="rounded-lg p-1.5 text-muted hover:bg-panel2 disabled:opacity-30"><ChevronRight size={16} /></button>
+        {dense ? (
+          <>
+            <div className="flex min-w-0 flex-1 items-baseline gap-2">
+              <span
+                className={clsx(
+                  'max-w-[65%] flex-none truncate text-[13px]',
+                  on ? 'text-accent font-semibold' : 'font-medium',
+                  off && !on && 'text-muted'
+                )}
+              >
+                {it.name}
+              </span>
+              {sub && (
+                <span
+                  className={clsx(
+                    'min-w-0 flex-1 truncate text-[11.5px]',
+                    off ? 'text-rose-400/90' : 'text-faint'
+                  )}
+                >
+                  {sub}
+                </span>
+              )}
+            </div>
+            {heart}
+          </>
+        ) : (
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span
+                className={clsx(
+                  'min-w-0 flex-1 truncate text-[13px]',
+                  on ? 'text-accent font-semibold' : 'font-medium',
+                  off && !on && 'text-muted'
+                )}
+              >
+                {it.name}
+              </span>
+              {cur && !off && (
+                <span className="tnum flex-none text-[10.5px] text-faint">
+                  {left(cur.end - now)}
+                </span>
+              )}
+              {heart}
+            </div>
+            {sub && (
+              <div
+                className={clsx(
+                  'truncate text-[11.5px]',
+                  off ? 'text-rose-400/90' : cur ? 'text-muted' : 'text-faint'
+                )}
+              >
+                {sub}
+              </div>
+            )}
+            {cur && !off && (
+              <div className="mt-1 h-[3px] overflow-hidden rounded-full bg-[var(--surface-3)]">
+                <div
+                  className="h-full rounded-full bg-[var(--accent)]"
+                  style={{ width: `${pct(cur, now)}%` }}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
-      <div ref={listRef} className="min-h-0 flex-1 overflow-auto px-3 pb-3">
-        {!item ? (
-          <Empty text="Play a channel, or press ⓘ on one, to see its programmes." />
-        ) : busy && !list.length ? (
-          <div className="grid h-32 place-items-center"><Spinner /></div>
+    </div>
+  )
+})
+
+/** The picked (or playing) channel's programmes for one day, with catch-up. */
+function DayGuide({ item, live }: { item: PItem; live: PItem | null }): React.JSX.Element {
+  const lib = usePlayer((s) => s.lib)!
+  const source = usePlayer((s) => s.source)
+  const saved = usePlayer((s) => s.sources.find((x) => x.source === s.source))
+  const playing = usePlayer((s) => s.playing)
+  const [day, setDay] = useState(0)
+  useGuideVersion()
+  const now = useNow()
+  useEffect(() => {
+    void want(lib, source, [item], ...span())
+  }, [lib, source, item])
+  const d0 = new Date()
+  d0.setHours(0, 0, 0, 0)
+  d0.setDate(d0.getDate() + day)
+  const a = d0.getTime()
+  const b = a + 86400_000
+  const all = programmes(item.id)
+  const list = (all ?? []).filter((p) => p.end > a && p.start < b)
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    listRef.current?.querySelector('[data-now]')?.scrollIntoView({ block: 'center' })
+  }, [item.id, day, list.length])
+  const archive = !!lib.timeshift && !!item.archive
+  const watching = live?.id === item.id
+  const playingId = playing?.catchup ? `${playing.item.id}@${playing.catchup.start}` : ''
+  const noGuide = lib.kind === 'm3u' && !lib.epgUrl
+  const dayName =
+    day === 0
+      ? 'Today'
+      : day === -1
+        ? 'Yesterday'
+        : day === 1
+          ? 'Tomorrow'
+          : d0.toLocaleDateString([], { weekday: 'long' })
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-14 flex-none items-center gap-3 border-b border-line px-4">
+        <ChannelLogo item={item} className="h-9 w-9" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[14px] font-semibold">{item.name}</div>
+          <div className="truncate text-[11.5px] text-faint">
+            {watching ? 'Now playing' : 'Programmes'}
+            {archive ? ` · ${item.archive} days of catch-up` : ''}
+          </div>
+        </div>
+        {!watching && (
+          <Button size="sm" variant="primary" onClick={() => void play(item, 'live')}>
+            <Play size={12} fill="currentColor" /> Watch
+          </Button>
+        )}
+        <div className="flex items-center gap-0.5 rounded-xl bg-[var(--surface-2)] p-0.5">
+          <button
+            onClick={() => setDay(day - 1)}
+            disabled={day <= -7}
+            aria-label="Day before"
+            className="grid h-7 w-7 place-items-center rounded-lg text-muted hover:bg-[var(--surface-3)] disabled:opacity-30"
+          >
+            <ChevronLeft size={15} />
+          </button>
+          <span className="w-[130px] text-center text-[12.5px] font-medium">
+            {dayName}
+            <span className="text-faint">
+              {' '}
+              · {d0.toLocaleDateString([], { day: 'numeric', month: 'short' })}
+            </span>
+          </span>
+          <button
+            onClick={() => setDay(day + 1)}
+            disabled={day >= 3}
+            aria-label="Day after"
+            className="grid h-7 w-7 place-items-center rounded-lg text-muted hover:bg-[var(--surface-3)] disabled:opacity-30"
+          >
+            <ChevronRight size={15} />
+          </button>
+        </div>
+      </div>
+      <div ref={listRef} className="thin-scroll min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
+        {all === undefined && !noGuide ? (
+          <div className="grid h-32 place-items-center">
+            <Spinner />
+          </div>
         ) : !list.length ? (
-          <Empty text={lib.kind === 'm3u' && !lib.epgUrl ? 'This playlist has no TV guide. Add an XMLTV source in Settings.' : 'No programmes for this day.'} />
+          <div className="grid h-32 place-items-center px-6 text-center text-[12.5px] text-faint">
+            {noGuide ? (
+              <div>
+                This playlist has no programme guide.
+                {saved?.key && (
+                  <button
+                    onClick={() => player.set({ adding: { edit: saved, focus: 'guide' } })}
+                    className="text-accent ml-1 font-medium hover:underline"
+                  >
+                    Add one
+                  </button>
+                )}
+              </div>
+            ) : (
+              'No programmes for this day.'
+            )}
+          </div>
         ) : (
-          <AnimatePresence initial={false}>
-            {list.map((p) => {
-              const isNow = p.start <= now && p.end > now
-              const past = p.end <= now
-              const replay = past && archive && p.start > Date.now() - item.archive! * 86400_000
-              const on = playingId === `${item.id}@${p.start}`
-              return (
-                <motion.div layout key={p.start} data-now={isNow || undefined} className={clsx('group mb-1.5 rounded-xl px-3.5 py-2.5 ring-1 transition-colors', isNow ? 'bg-[var(--accent-soft)] ring-[var(--accent)]/35' : on ? 'bg-panel2 ring-[var(--accent)]/50' : 'ring-transparent hover:bg-panel2')}>
-                  <div className="flex items-center gap-3">
-                    <span className={clsx('tnum w-[92px] flex-none text-[12px]', past && !isNow ? 'text-faint' : 'text-muted')}>{hm(p.start)} – {hm(p.end)}</span>
-                    <span className={clsx('min-w-0 flex-1 truncate text-[13px] font-medium', past && !isNow && 'text-muted')}>{p.title}</span>
-                    {isNow && <span className="flex-none rounded-md bg-red-500 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white">LIVE</span>}
-                    {isNow && live?.id !== item.id && <button onClick={() => void play(item, 'live')} className="flex-none rounded-lg bg-[var(--accent)] px-2 py-1 text-[11px] font-semibold text-[#1b0d06]">Watch</button>}
-                    {replay && <button title="Watch from the archive" onClick={() => playCatchup(item, p)} className="inline-flex flex-none items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-[var(--accent)] opacity-70 ring-1 ring-[var(--accent)]/40 hover:opacity-100">{on ? <Play size={11} fill="currentColor" /> : <History size={11} />} Catch up</button>}
+          list.map((p) => {
+            const isNow = p.start <= now && p.end > now
+            const past = p.end <= now
+            const replay = past && archive && p.start > now - item.archive! * 86400_000
+            const on = playingId === `${item.id}@${p.start}`
+            return (
+              <div
+                key={p.start}
+                data-now={isNow || undefined}
+                className={clsx(
+                  'group relative mb-1 rounded-xl px-3.5 py-2.5 transition-colors',
+                  isNow || on ? 'is-sel' : 'hover:bg-[var(--surface-2)]'
+                )}
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    className={clsx(
+                      'tnum w-[132px] flex-none whitespace-nowrap text-[12px]',
+                      past && !isNow ? 'text-faint' : 'text-muted'
+                    )}
+                  >
+                    {hm(p.start)} – {hm(p.end)}
+                  </span>
+                  <span
+                    className={clsx(
+                      'min-w-0 flex-1 truncate text-[13px] font-medium',
+                      past && !isNow && 'text-muted'
+                    )}
+                  >
+                    {p.title}
+                  </span>
+                  {isNow && (
+                    <span className="flex flex-none items-center gap-1 rounded-md bg-live px-1.5 py-0.5 text-[9.5px] font-bold tracking-wider text-white">
+                      <span className="live-dot" /> LIVE
+                    </span>
+                  )}
+                  {replay && (
+                    <button
+                      title="Watch from the archive"
+                      onClick={() => playCatchup(item, p)}
+                      className="text-accent inline-flex flex-none items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-medium ring-1 ring-[var(--accent-line)] transition-opacity hover:bg-[var(--accent-soft)]"
+                    >
+                      {on ? <Play size={11} fill="currentColor" /> : <History size={11} />} Catch up
+                    </button>
+                  )}
+                </div>
+                {isNow && (
+                  <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-[var(--surface-3)]">
+                    <div
+                      className="h-full rounded-full bg-[var(--accent)]"
+                      style={{ width: `${pct(p, now)}%` }}
+                    />
                   </div>
-                  {isNow && <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-[var(--line)]"><div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${pct(p, now)}%` }} /></div>}
-                  {p.desc && <div className={clsx('mt-1 text-[11.5px] text-faint', isNow ? 'line-clamp-3' : 'line-clamp-1 group-hover:line-clamp-3')}>{p.desc}</div>}
-                </motion.div>
-              )
-            })}
-          </AnimatePresence>
+                )}
+                {p.desc && (
+                  <div
+                    className={clsx(
+                      'mt-1 pl-[144px] text-[11.5px] text-faint',
+                      isNow ? 'line-clamp-3' : 'line-clamp-1 group-hover:line-clamp-3'
+                    )}
+                  >
+                    {p.desc}
+                  </div>
+                )}
+              </div>
+            )
+          })
         )}
       </div>
     </div>
   )
 }
-
-const Empty = ({ text }: { text: string }): React.JSX.Element => <div className="grid h-32 place-items-center px-6 text-center text-[12.5px] text-faint">{text}</div>
 
 /** Type a channel number to jump to it. */
 function useDigits(): void {
@@ -227,10 +813,13 @@ function useDigits(): void {
   const t = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
     const k = (e: KeyboardEvent): void => {
-      if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName) || e.ctrlKey || e.metaKey || !/^\d$/.test(e.key)) return
+      if (typing(e) || e.ctrlKey || e.metaKey || !/^\d$/.test(e.key)) return
       digits.current += e.key
       clearTimeout(t.current)
-      t.current = setTimeout(() => { zap(Number(digits.current)); digits.current = '' }, 1000)
+      t.current = setTimeout(() => {
+        zap(Number(digits.current))
+        digits.current = ''
+      }, 1000)
     }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)

@@ -5,7 +5,8 @@ import { useMemo, useState } from 'react'
 import type { CatKind, Categories as Cats, LinkResult } from '../../../shared/types'
 import { CAT_LABEL, catKinds, fmt, termTest } from '../lib/format'
 import { copy, getState, setState, toast } from '../lib/store'
-import { Button, Hl, Seg, Spinner, useDebounced } from './ui'
+import { Button, Hl, Seg, Spinner } from './ui'
+import { useDebounced } from '../lib/hooks'
 
 const counting = new Set<string>()
 
@@ -171,7 +172,7 @@ export function CategoryPanel({
         {!list.length && <span className="py-2 text-[12.5px] text-muted">No matches</span>}
         {list.length > 600 && (
           <span className="py-1 text-[12px] text-muted">
-            +{(list.length - 600).toLocaleString()} more — use the filter
+            +{(list.length - 600).toLocaleString()} more. Use the filter to narrow the list.
           </span>
         )}
       </div>

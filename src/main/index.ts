@@ -1,4 +1,6 @@
+import './dataDir'
 import { app, BrowserWindow, dialog, ipcMain, session as eSession, shell } from 'electron'
+import { existsSync } from 'fs'
 import { join } from 'path'
 import fs from 'node:fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -16,11 +18,24 @@ import { guideFor, type GuideQuery } from './engine/epg'
 import { Downloads } from './engine/downloads'
 import { findPlayers, openExternal as openInPlayer, type ExtApp } from './engine/external'
 import { freshLink } from './engine/stalker'
+import { HealthJob } from './engine/health'
+import { LibCache } from './engine/libcache'
+import { registerAppData, startLog } from './appData'
+import { ownName } from '../shared/playlistName'
+import { APP_NAME, OLD_NAME } from '../shared/brand'
+
+/** Downloads › Vuzo IPTV Player, or the folder the old name made if there is one. */
+function downloadDir(): string {
+  const old = join(app.getPath('downloads'), OLD_NAME)
+  return existsSync(old) ? old : join(app.getPath('downloads'), APP_NAME)
+}
 
 let win: BrowserWindow | null = null
 const history = new History(join(app.getPath('userData'), 'history'))
+const libCache = new LibCache(join(app.getPath('userData'), 'playlists'))
 const batches = new Map<string, Batch>()
 const streams = new Map<string, StreamJob>()
+const checks = new Map<string, HealthJob>()
 
 const send = (channel: string, payload: unknown): void => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
@@ -97,29 +112,35 @@ function registerIpc(): void {
   })
 
   // single accounts
-  ipcMain.handle('xtream:info', async (_e, a: { server: string; user: string; pass: string }) => {
-    const d = await xtreamInfo(a.server, a.user, a.pass)
-    if (!d.error) {
-      const good = (d.summary ?? []).some(([, k, v]) => k === 'Status' && String(v).includes('✅'))
-      let host = a.server
-      try {
-        host = new URL(a.server).hostname
-      } catch {
-        /* keep */
+  ipcMain.handle(
+    'xtream:info',
+    async (_e, a: { server: string; user: string; pass: string; save?: boolean }) => {
+      const d = await xtreamInfo(a.server, a.user, a.pass)
+      // a quick test from the add-playlist dialog is not kept as a saved check
+      if (!d.error && a.save !== false) {
+        const good = (d.summary ?? []).some(
+          ([, k, v]) => k === 'Status' && String(v).includes('✅')
+        )
+        let host = a.server
+        try {
+          host = new URL(a.server).hostname
+        } catch {
+          /* keep */
+        }
+        d.history = await history.save(
+          'xtream',
+          `Xtream · ${a.user} @ ${host}`,
+          { input: a, data: d },
+          +good,
+          +!good
+        )
       }
-      d.history = await history.save(
-        'xtream',
-        `Xtream · ${a.user} @ ${host}`,
-        { input: a, data: d },
-        +good,
-        +!good
-      )
+      return d
     }
-    return d
-  })
-  ipcMain.handle('stalker:info', async (_e, a: { portal: string; mac: string }) => {
+  )
+  ipcMain.handle('stalker:info', async (_e, a: { portal: string; mac: string; save?: boolean }) => {
     const d = await stalkerInfo(a.portal, a.mac)
-    if (!d.error) {
+    if (!d.error && a.save !== false) {
       const good = (d.summary ?? []).some(([, k, v]) => k === 'Status' && String(v).includes('✅'))
       let host = a.portal
       try {
@@ -200,9 +221,26 @@ function registerIpc(): void {
   ipcMain.handle('open:external', (_e, url: string) => shell.openExternal(url))
 
   // player
-  ipcMain.handle('player:load', (_e, a: { source: string; fmt?: 'ts' | 'm3u8' }) =>
-    loadLibrary(a.source, a.fmt)
+  // saved playlists open from the copy on disk; only a manual reload (fresh) asks the server
+  ipcMain.handle(
+    'player:load',
+    async (e, a: { source: string; fmt?: 'ts' | 'm3u8'; fresh?: boolean }) => {
+      if (!a.fresh) {
+        const kept = await libCache.get(a.source, a.fmt)
+        if (kept) return { ...kept, cached: true }
+      }
+      const lib = await loadLibrary(a.source, a.fmt, (steps, pct) => {
+        if (!e.sender.isDestroyed())
+          e.sender.send('player:loadProgress', { source: a.source, steps, pct })
+      })
+      if (!lib.error) {
+        lib.fetched = Date.now()
+        void libCache.put(a.source, a.fmt, lib)
+      }
+      return lib
+    }
   )
+  ipcMain.handle('player:forget', (_e, source: string) => libCache.remove(source))
   ipcMain.handle('player:series', (_e, a: { source: string; id: string }) =>
     seriesInfo(a.source, a.id)
   )
@@ -213,7 +251,7 @@ function registerIpc(): void {
   )
   // downloads
   const downloads = new Downloads(
-    () => join(app.getPath('downloads'), 'IPTV Player'),
+    downloadDir,
     (list) => send('dl:progress', list),
     join(app.getPath('userData'), 'downloads.json')
   )
@@ -226,14 +264,34 @@ function registerIpc(): void {
   )
   ipcMain.handle('dl:show', (_e, file: string) => shell.showItemInFolder(file))
   ipcMain.handle('dl:folder', async () => {
-    const dir = join(app.getPath('downloads'), 'IPTV Player')
+    const dir = downloadDir()
     await fs.mkdir(dir, { recursive: true })
     return shell.openPath(dir)
   })
   ipcMain.handle('dl:open', (_e, file: string) => shell.openPath(file))
   ipcMain.handle('player:pickM3u', async () => {
-    const r = await dialog.showOpenDialog(win!, { title: 'Choose a playlist', filters: [{ name: 'Playlist', extensions: ['m3u', 'm3u8'] }], properties: ['openFile'] })
+    const r = await dialog.showOpenDialog(win!, {
+      title: 'Choose a playlist',
+      filters: [{ name: 'Playlist', extensions: ['m3u', 'm3u8'] }],
+      properties: ['openFile']
+    })
     return r.canceled ? '' : r.filePaths[0]
+  })
+  // what a chosen or dropped playlist file holds, before it is added
+  ipcMain.handle('player:fileInfo', async (_e, path: string) => {
+    if (typeof path !== 'string' || !/\.m3u8?$/i.test(path)) return { error: 'Not a playlist file' }
+    try {
+      const st = await fs.stat(path)
+      if (!st.isFile()) return { error: 'Not a file' }
+      const text = st.size <= 60e6 ? await fs.readFile(path, 'utf8') : ''
+      return {
+        size: st.size,
+        entries: text ? (text.match(/^#EXTINF/gm) ?? []).length : null,
+        title: text ? ownName(text) : ''
+      }
+    } catch (e) {
+      return { error: (e as Error).message }
+    }
   })
   ipcMain.handle('player:pickXmltv', async () => {
     const r = await dialog.showOpenDialog(win!, {
@@ -247,6 +305,22 @@ function registerIpc(): void {
     vodInfo(a.source, a.id)
   )
   ipcMain.handle('player:guide', (_e, q: GuideQuery) => guideFor(q))
+  // channel checks from the player: one at a time, the new one replaces the old
+  ipcMain.handle(
+    'health:start',
+    (_e, a: { items: [string, string][]; workers: number; timeout: number }) => {
+      for (const j of checks.values()) j.cancelled = true
+      checks.clear()
+      const j = new HealthJob(a.items, (ev) => send('health:progress', ev))
+      checks.set(j.id, j)
+      void j.run(a.workers, a.timeout).finally(() => checks.delete(j.id))
+      return { id: j.id, total: a.items.length }
+    }
+  )
+  ipcMain.handle('health:stop', (_e, id: string) => {
+    const j = checks.get(id)
+    if (j) j.cancelled = true
+  })
   ipcMain.handle('player:externals', () => findPlayers())
   ipcMain.handle('player:external', (_e, a: { app: ExtApp; url: string; title: string }) =>
     openInPlayer(a.app, a.url, a.title)
@@ -298,12 +372,14 @@ async function saveFile(name: string, text: string): Promise<{ saved?: string; e
   return { saved: r.filePath }
 }
 
+startLog()
 app.whenReady().then(async () => {
-  electronApp.setAppUserModelId('com.aravind.iptvchecker')
+  electronApp.setAppUserModelId('com.aravind.vuzo')
   app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
   await startLocalServer()
   allowStreams()
   registerIpc()
+  registerAppData()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

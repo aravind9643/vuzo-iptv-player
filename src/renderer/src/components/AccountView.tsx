@@ -5,15 +5,17 @@ import { clean, dateOnly, daysOf, junk, num, sval, why } from '../lib/format'
 import { testXtreamStreams } from '../lib/actions'
 import { openSource } from '../lib/player'
 import { setState, useStore } from '../lib/store'
-import { SavedBanner } from './BatchView'
 import { CategoryPanel } from './Categories'
-import { Button, CountUp, DaysPill, spring } from './ui'
+import { Button, CountUp, DaysPill } from './ui'
+import { spring } from '../lib/motion'
+import { useDebounced } from '../lib/hooks'
 
 const BIG = ['Live Channels', 'VOD', 'Series', 'Movies & Series']
 const SKIP = new Set(['Status', 'Expiry', 'Max Connections', 'Active Connections', ...BIG])
 
 export function AccountView(): React.JSX.Element | null {
   const r = useStore((s) => s.result)
+  const gq = useDebounced(useStore((s) => s.gq)).trim()
   if (r?.type !== 'account') return null
   const x = r.acct
   const days = daysOf(x)
@@ -27,19 +29,12 @@ export function AccountView(): React.JSX.Element | null {
 
   return (
     <section className="mt-6 space-y-4">
-      {r.saved && <SavedBanner time={r.saved.time} />}
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={spring}
-        className="glass relative overflow-hidden rounded-3xl p-6"
+        className="glass relative overflow-hidden rounded-2xl p-6"
       >
-        <div
-          className={clsx(
-            'absolute -left-20 -top-24 h-72 w-72 rounded-full blur-3xl',
-            x.ok ? 'bg-ok/20' : 'bg-bad/20'
-          )}
-        />
         <div className="relative flex flex-wrap items-center gap-5">
           <motion.div
             initial={{ scale: 0.4, rotate: -20 }}
@@ -53,7 +48,7 @@ export function AccountView(): React.JSX.Element | null {
             {x.ok ? <ShieldCheck size={32} /> : <ShieldX size={32} />}
           </motion.div>
           <div className="min-w-0 flex-1">
-            <div className="text-[12px] font-medium uppercase tracking-wider text-faint">
+            <div className="text-[12.5px] font-medium text-faint">
               {r.kind === 'xtream' ? 'Xtream account' : 'Stalker portal'}
             </div>
             <div className="text-[24px] font-semibold tracking-tight">
@@ -161,6 +156,7 @@ export function AccountView(): React.JSX.Element | null {
             line={x.line}
             kind={x.kind}
             historyId={r.data.history ?? null}
+            globalQ={gq}
           />
         </div>
       )}

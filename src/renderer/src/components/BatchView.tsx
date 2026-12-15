@@ -1,14 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import {
-  ChevronDown,
-  Copy,
-  LayoutGrid,
-  ListMusic,
-  Rows3,
-  Search,
-  ExternalLink,
-  Tv
-} from 'lucide-react'
+import { ChevronDown, Copy, LayoutGrid, ListMusic, Rows3, ExternalLink, Tv } from 'lucide-react'
 import clsx from 'clsx'
 import { useMemo, useState } from 'react'
 import type { Detected, LinkResult } from '../../../shared/types'
@@ -26,11 +17,13 @@ import {
   termTest,
   why
 } from '../lib/format'
-import { checkAgain, setText } from '../lib/actions'
+import { setText } from '../lib/actions'
 import { openSource } from '../lib/player'
 import { setState, useStore, type SortKey } from '../lib/store'
 import { CategoryPanel } from './Categories'
-import { Button, CountUp, DaysPill, Dot, Pill, Seg, spring, useDebounced } from './ui'
+import { Button, CountUp, DaysPill, Dot, Pill, Seg } from './ui'
+import { spring } from '../lib/motion'
+import { useDebounced } from '../lib/hooks'
 
 export interface Row {
   x: LinkResult | null
@@ -126,7 +119,6 @@ export function BatchView(): React.JSX.Element | null {
 
   return (
     <section className="mt-6">
-      {res.saved && <SavedBanner time={res.saved.time} />}
       {/* KPI strip */}
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi
@@ -151,16 +143,6 @@ export function BatchView(): React.JSX.Element | null {
 
       {/* toolbar */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="field ring-focus flex h-10 min-w-[240px] flex-1 items-center gap-2 px-3 lg:max-w-[340px]">
-          <Search size={15} className="text-faint" />
-          <input
-            id="gq"
-            value={gq0}
-            onChange={(e) => setState({ gq: e.target.value })}
-            placeholder="Filter all: category, MAC, link…"
-            className="w-full bg-transparent text-[13px] outline-none"
-          />
-        </div>
         <Seg
           value={tab}
           onChange={(v) => setState({ tab: v })}
@@ -205,7 +187,13 @@ export function BatchView(): React.JSX.Element | null {
       </div>
       {gq && (
         <div className="mb-2 px-1 text-[12.5px] text-muted">
-          {rows.length} match “{gq}”
+          {rows.length} {rows.length === 1 ? 'link matches' : 'links match'} “{gq}”
+          <button
+            onClick={() => setState({ gq: '' })}
+            className="text-accent ml-2 font-medium hover:underline"
+          >
+            Clear
+          </button>
         </div>
       )}
 
@@ -257,25 +245,6 @@ export function BatchView(): React.JSX.Element | null {
   )
 }
 
-export function SavedBanner({ time }: { time: string }): React.JSX.Element {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -6 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="mb-4 flex items-center gap-3 rounded-2xl border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-4 py-3 text-[13px]"
-    >
-      <span>📂</span>
-      <span>
-        Saved check from <b>{time.slice(0, 16)}</b> — results as they were then
-      </span>
-      <div className="flex-1" />
-      <Button size="sm" onClick={checkAgain}>
-        Check again
-      </Button>
-    </motion.div>
-  )
-}
-
 function Kpi({
   label,
   value,
@@ -289,18 +258,6 @@ function Kpi({
 }): React.JSX.Element {
   return (
     <motion.div layout className="glass relative overflow-hidden rounded-2xl px-4 py-3.5">
-      <div
-        className={clsx(
-          'absolute -right-6 -top-8 h-24 w-24 rounded-full blur-2xl',
-          tone === 'ok'
-            ? 'bg-ok/20'
-            : tone === 'bad'
-              ? 'bg-bad/18'
-              : tone === 'warn'
-                ? 'bg-warn/18'
-                : 'bg-[var(--accent)]/20'
-        )}
-      />
       <div className="relative flex items-center gap-2 text-[12px] font-medium text-muted">
         {tone && <Dot tone={tone} />}
         {label}
@@ -408,7 +365,7 @@ function Table({
         setState({ sort: { k, d: sort.k === k ? -sort.d : ['i', 'link'].includes(k) ? 1 : -1 } })
       }
       className={clsx(
-        'sticky top-0 z-10 cursor-pointer select-none whitespace-nowrap bg-[var(--panel-solid)] px-4 py-3 text-[11px] font-semibold uppercase tracking-wider',
+        'sticky top-0 z-10 cursor-pointer select-none whitespace-nowrap bg-[var(--panel-solid)] px-4 py-3 text-[12px] font-semibold',
         right && 'text-right',
         sort.k === k ? 'text-[var(--accent)]' : 'text-faint hover:text-muted'
       )}
@@ -578,10 +535,7 @@ function Card({
       <div
         className={clsx(
           'flex items-center gap-2 border-b border-line px-4 py-3',
-          x &&
-            (x.ok
-              ? 'bg-gradient-to-r from-ok/12 to-transparent'
-              : 'bg-gradient-to-r from-bad/10 to-transparent')
+          x && (x.ok ? 'bg-ok/[0.07]' : 'bg-bad/[0.06]')
         )}
       >
         <Pill>{KNAME[x?.kind ?? l.kind] ?? 'Link'}</Pill>

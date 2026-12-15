@@ -1,6 +1,4 @@
 import { AnimatePresence, motion } from 'motion/react'
-import Hls from 'hls.js'
-import mpegts from 'mpegts.js'
 import {
   AlertTriangle,
   Copy,
@@ -45,7 +43,20 @@ interface Handle {
   audio?: (i: number) => void
 }
 
-/** Attach one engine to the video element. `fail` is called once if it cannot play. */
+/** hls.js and mpegts.js are big: load them after first paint instead of at startup. */
+interface Libs {
+  Hls: typeof import('hls.js').default
+  mpegts: typeof import('mpegts.js').default
+}
+let libs: Libs | null = null
+let loading: Promise<Libs> | null = null
+const loadLibs = (): Promise<Libs> =>
+  (loading ??= Promise.all([import('hls.js'), import('mpegts.js')]).then(
+    ([h, m]) => (libs = { Hls: h.default, mpegts: m.default })
+  ))
+if (typeof requestIdleCallback === 'function') requestIdleCallback(() => void loadLibs())
+
+/** Attach one engine to the video element (the engines must be loaded). `fail` is called once if it cannot play. */
 function attach(
   v: HTMLVideoElement,
   url: string,
@@ -53,6 +64,7 @@ function attach(
   live: boolean,
   fail: (why: string) => void
 ): Handle {
+  const { Hls, mpegts } = libs!
   if (engine === 'hls') {
     if (!Hls.isSupported()) {
       fail('HLS not supported')
@@ -156,7 +168,10 @@ export function VideoPlayer({
   onNext,
   children,
   onProgress,
-  extra
+  onEnded,
+  onOutcome,
+  extra,
+  compact
 }: {
   url: string
   title: string
@@ -169,14 +184,25 @@ export function VideoPlayer({
   children?: React.ReactNode
   /** called every few seconds with position and duration (films, episodes) */
   onProgress?: (pos: number, dur: number) => void
+  /** called when a film or episode plays to the end */
+  onEnded?: () => void
+  /** called once per stream: did it start playing, and if not, why */
+  onOutcome?: (ok: boolean, why: string) => void
   /** extra buttons in the control bar */
   extra?: React.ReactNode
+  /** small floating player: minimal controls, no keyboard shortcuts */
+  compact?: boolean
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const progress = useRef(onProgress)
+  const ended = useRef(onEnded)
+  const outcome = useRef(onOutcome)
   useEffect(() => {
     progress.current = onProgress
+    ended.current = onEnded
+    outcome.current = onOutcome
   })
+  const [hover, setHover] = useState<number | null>(null)
   const video = useRef<HTMLVideoElement>(null)
   const handle = useRef<Handle | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -208,6 +234,7 @@ export function VideoPlayer({
     const order = engines(url)
     let i = 0
     let dead = false
+    let told = false
     let watchdog: ReturnType<typeof setTimeout>
     const start = (): void => {
       handle.current?.destroy()
@@ -228,6 +255,8 @@ export function VideoPlayer({
           handle.current = null
           setError(why)
           setStateV('error')
+          if (!told) outcome.current?.(false, why)
+          told = true
         }
       }
       handle.current = attach(v, url, eng, live, fail)
@@ -238,13 +267,20 @@ export function VideoPlayer({
       )
     }
     const onPlaying = (): void => {
+      if (!told) outcome.current?.(true, '')
+      told = true
       clearTimeout(watchdog)
       setStateV('playing')
       setLevels(handle.current?.levels?.() ?? [])
       setAudios(handle.current?.audios?.() ?? [])
     }
     v.addEventListener('playing', onPlaying)
-    start()
+    if (libs) start()
+    else
+      loadLibs().then(
+        () => !dead && start(),
+        () => !dead && (setError('The video player could not be loaded'), setStateV('error'))
+      )
     return () => {
       dead = true
       clearTimeout(watchdog)
@@ -297,12 +333,15 @@ export function VideoPlayer({
     const pause = (): void => setStateV((s) => (s === 'error' ? s : 'paused'))
     const wait = (): void => setStateV((s) => (s === 'error' ? s : 'loading'))
     const play = (): void => setStateV('playing')
+    const end = (): void => ended.current?.()
+    v.addEventListener('ended', end)
     v.addEventListener('timeupdate', tick)
     v.addEventListener('progress', tick)
     v.addEventListener('pause', pause)
     v.addEventListener('waiting', wait)
     v.addEventListener('playing', play)
     return () => {
+      v.removeEventListener('ended', end)
       v.removeEventListener('timeupdate', tick)
       v.removeEventListener('progress', tick)
       v.removeEventListener('pause', pause)
@@ -331,10 +370,11 @@ export function VideoPlayer({
     clearTimeout(idleT.current)
     idleT.current = setTimeout(() => setIdle(true), 2800)
   }, [])
+  // controls show on a new stream, then fade if the mouse rests (the player is remounted per URL)
   useEffect(() => {
-    wake()
+    idleT.current = setTimeout(() => setIdle(true), 2800)
     return () => clearTimeout(idleT.current)
-  }, [url, wake])
+  }, [url])
 
   const toggle = useCallback(() => {
     const v = video.current!
@@ -353,6 +393,7 @@ export function VideoPlayer({
 
   // keyboard
   useEffect(() => {
+    if (compact) return
     const k = (e: KeyboardEvent): void => {
       const tag = (e.target as HTMLElement).tagName
       if (/INPUT|TEXTAREA|SELECT/.test(tag) || e.ctrlKey || e.metaKey || e.altKey) return
@@ -400,6 +441,7 @@ export function VideoPlayer({
           }
           break
         case 'PageDown':
+        case 'n':
         case ']':
           if (onNext) onNext()
           else used = false
@@ -432,11 +474,57 @@ export function VideoPlayer({
     }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
-  }, [toggle, fullscreen, flash, muted, live, onNext, onPrev, wake])
+  }, [toggle, fullscreen, flash, muted, live, onNext, onPrev, wake, compact])
 
   const canSeek = !live && isFinite(time.dur) && time.dur > 0
   const VolIcon = muted || vol === 0 ? VolumeX : vol < 0.5 ? Volume1 : Volume2
   const show = !idle || state !== 'playing' || !!menu
+
+  if (compact)
+    return (
+      <div ref={box} className="group/player relative h-full w-full overflow-hidden bg-black">
+        <video
+          ref={video}
+          playsInline
+          className="h-full w-full"
+          style={{ objectFit: fit }}
+          onClick={toggle}
+        />
+        {state === 'loading' && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+            <Spinner className="h-6 w-6" />
+          </div>
+        )}
+        {state === 'error' && (
+          <div className="absolute inset-0 grid place-items-center bg-black/70 p-3 text-center text-[12px] text-white/80">
+            <div>
+              <AlertTriangle className="mx-auto mb-1.5 text-warn" size={20} />
+              Not playing
+              <button
+                onClick={() => setAttempt((n) => n + 1)}
+                className="mt-2 block w-full rounded-lg bg-white/15 px-2 py-1 font-medium hover:bg-white/25"
+              >
+                Try again
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="pointer-events-none absolute inset-0 bg-black/25 opacity-0 transition-opacity group-hover/player:opacity-100" />
+        <div className="absolute bottom-2 left-2 flex items-center gap-1 opacity-0 transition-opacity group-hover/player:opacity-100">
+          <Ctl title="Play / pause" onClick={toggle}>
+            {state === 'playing' || state === 'loading' ? (
+              <Pause size={16} fill="currentColor" />
+            ) : (
+              <Play size={16} fill="currentColor" />
+            )}
+          </Ctl>
+          <Ctl title="Mute" onClick={() => setMuted(!muted)}>
+            <VolIcon size={16} />
+          </Ctl>
+        </div>
+        {children}
+      </div>
+    )
 
   return (
     <div
@@ -510,7 +598,7 @@ export function VideoPlayer({
                   <RotateCw size={14} /> Try again
                 </button>
                 <button
-                  onClick={() => copy(url, 'Stream URL copied — paste it into VLC')}
+                  onClick={() => copy(url, 'Stream link copied')}
                   className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-[13px] font-medium hover:bg-white/20"
                 >
                   <Copy size={14} /> Copy URL
@@ -537,7 +625,7 @@ export function VideoPlayer({
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0 }}
-            className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-black/65 px-5 py-3 text-[15px] font-semibold text-white backdrop-blur"
+            className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-black/65 px-5 py-3 text-[15px] font-semibold text-white"
           >
             {osd}
           </motion.div>
@@ -546,7 +634,7 @@ export function VideoPlayer({
 
       {/* stats */}
       {stats && (
-        <div className="mono pointer-events-none absolute right-4 top-20 rounded-xl bg-black/70 px-4 py-3 text-[11.5px] leading-relaxed text-white/85 backdrop-blur">
+        <div className="mono pointer-events-none absolute right-4 top-20 rounded-xl bg-black/70 px-4 py-3 text-[11.5px] leading-relaxed text-white/85">
           <div>Engine: {engine}</div>
           <div>
             Video: {time.w}×{time.h}
@@ -560,7 +648,7 @@ export function VideoPlayer({
       {/* top bar */}
       <motion.div
         animate={{ opacity: show ? 1 : 0, y: show ? 0 : -10 }}
-        className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/80 via-black/40 to-transparent px-5 pb-10 pt-4 text-white"
+        className="pointer-events-none absolute inset-x-0 top-0 bg-black/60 px-5 pb-4 pt-4 text-white"
       >
         <div className="flex items-center gap-3">
           {logo && (
@@ -572,16 +660,18 @@ export function VideoPlayer({
             />
           )}
           <div className="min-w-0">
-            <div className="truncate text-[16px] font-semibold drop-shadow">{title}</div>
+            <div className="display truncate text-[17px] font-semibold drop-shadow">{title}</div>
             {sub && <div className="truncate text-[12px] text-white/65">{sub}</div>}
           </div>
           {live && (
-            <span className="ml-1 inline-flex items-center gap-1.5 rounded-md bg-red-600/90 px-2 py-0.5 text-[10.5px] font-bold tracking-wider">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> LIVE
+            <span className="ml-1 inline-flex items-center gap-1.5 rounded-md bg-live px-2 py-0.5 text-[10.5px] font-bold tracking-wider">
+              <span className="live-dot" /> LIVE
             </span>
           )}
         </div>
-        {children && <div className="pointer-events-auto mt-3 max-w-xl">{children}</div>}
+        {children && state !== 'error' && (
+          <div className="pointer-events-auto mt-3 max-w-xl">{children}</div>
+        )}
       </motion.div>
 
       {/* bottom controls */}
@@ -589,25 +679,38 @@ export function VideoPlayer({
         animate={{ opacity: show ? 1 : 0, y: show ? 0 : 12 }}
         transition={{ duration: 0.2 }}
         className={clsx(
-          'absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-3 pt-12 text-white',
+          'absolute inset-x-0 bottom-0 bg-black/60 px-4 pb-3 pt-4 text-white',
           !show && 'pointer-events-none'
         )}
       >
         {canSeek && (
           <div
             className="group/seek relative mb-2 h-4 cursor-pointer"
+            onMouseMove={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setHover(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)))
+            }}
+            onMouseLeave={() => setHover(null)}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect()
               video.current!.currentTime = ((e.clientX - r.left) / r.width) * time.dur
             }}
           >
+            {hover !== null && (
+              <div
+                className="tnum pointer-events-none absolute bottom-5 -translate-x-1/2 rounded-md bg-black/85 px-2 py-1 text-[11.5px] font-semibold text-white"
+                style={{ left: `${hover * 100}%` }}
+              >
+                {fmtT(hover * time.dur)}
+              </div>
+            )}
             <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/20 transition-all group-hover/seek:h-1.5">
               <div
                 className="absolute inset-y-0 left-0 rounded-full bg-white/30"
                 style={{ width: `${(100 * time.buf) / time.dur}%` }}
               />
               <div
-                className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-brand-1 to-brand-2"
+                className="absolute inset-y-0 left-0 rounded-full bg-[var(--accent)]"
                 style={{ width: `${(100 * time.cur) / time.dur}%` }}
               />
             </div>
@@ -765,11 +868,9 @@ function Menu({
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
-            className="absolute bottom-11 right-0 min-w-[170px] rounded-xl bg-black/85 p-1 text-[12.5px] backdrop-blur"
+            className="absolute bottom-11 right-0 min-w-[190px] rounded-xl bg-[#111]/95 p-1 text-[12.5px] shadow-2xl ring-1 ring-white/10"
           >
-            <div className="px-3 py-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-white/45">
-              {title}
-            </div>
+            <div className="px-3 py-1.5 text-[11.5px] font-semibold text-white/45">{title}</div>
             {items.map((t) => (
               <button
                 key={t.id}

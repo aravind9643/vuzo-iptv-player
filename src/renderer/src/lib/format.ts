@@ -211,7 +211,7 @@ function catLines(x: LinkResult, o: CopyOptions, q: string): string[] {
     for (const k of kinds) {
       L.push('', `${CAT_LABEL[k]} categories (${x.categories![k]!.length}):`)
       for (const [n, c] of x.categories![k]!)
-        L.push(`  • ${n}${o.catcounts && c !== null ? ` — ${fmt(c)}` : ''}`)
+        L.push(`  • ${n}${o.catcounts && c !== null ? ` (${fmt(c)})` : ''}`)
     }
   return L
 }

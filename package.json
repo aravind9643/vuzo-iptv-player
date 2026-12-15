@@ -1,7 +1,8 @@
 {
-  "name": "iptv-checker-desktop",
+  "name": "vuzo-iptv-player",
   "version": "1.0.0",
-  "description": "An Electron application with React and TypeScript",
+  "productName": "Vuzo IPTV Player",
+  "description": "Live TV, films and series, and which of your links work",
   "main": "./out/main/index.js",
   "author": "example.com",
   "homepage": "https://electron-vite.org",
@@ -29,6 +30,7 @@
     "lucide-react": "^1.89.0",
     "motion": "^15.0.2",
     "mpegts.js": "^1.8.2",
+    "radix-ui": "^1.8.4",
     "undici": "^8.14.1"
   },
   "devDependencies": {

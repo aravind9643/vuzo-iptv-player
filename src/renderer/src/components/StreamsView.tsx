@@ -1,54 +1,129 @@
-import { motion } from 'motion/react'
-import { Copy, Download, Search } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import {
+  ChevronDown,
+  Copy,
+  Download,
+  FileSpreadsheet,
+  Info,
+  Layers,
+  Link2,
+  ListVideo,
+  MoreHorizontal,
+  Play,
+  X
+} from 'lucide-react'
 import clsx from 'clsx'
 import { useMemo, useState } from 'react'
 import type { StreamRow, StreamStatus } from '../../../shared/types'
+import { runStreams } from '../lib/actions'
 import { fmt, termTest } from '../lib/format'
-import { copy, setState, toast, useStore } from '../lib/store'
-import { SavedBanner } from './BatchView'
-import { Button, CountUp, Dot, Donut, Hl, Modal, ModalHeader, Seg, useDebounced } from './ui'
+import { reasonText, ST } from '../lib/streams'
+import { copy, getState, setState, toast, useStore } from '../lib/store'
+import {
+  Button,
+  ContextMenu,
+  Hl,
+  IconButton,
+  Menu,
+  Modal,
+  ModalHeader,
+  Select,
+  type MenuItem
+} from './ui'
+import { VideoPlayer } from './VideoPlayer'
+import { useDebounced } from '../lib/hooks'
 
-export const ST: Record<
-  StreamStatus,
-  { label: string; tone: 'ok' | 'bad' | 'warn' | 'mute' | 'orange'; color: string }
-> = {
-  ok: { label: 'Working', tone: 'ok', color: 'var(--color-ok)' },
-  blocked: { label: 'Blocked', tone: 'orange', color: 'var(--color-orange)' },
-  broken: { label: 'Broken', tone: 'warn', color: 'var(--color-warn)' },
-  dead: { label: 'Dead', tone: 'bad', color: 'var(--color-bad)' },
-  unknown: { label: 'Unknown', tone: 'mute', color: 'var(--color-mute)' }
-}
 const ORDER: StreamStatus[] = ['ok', 'blocked', 'broken', 'dead', 'unknown']
 const PAGE = 300
+/** what each status means, for the tiles' tooltips */
+const MEANS: Record<StreamStatus, string> = {
+  ok: 'Answered with video',
+  blocked: 'The server refused us (often needs the right player or a VPN)',
+  broken: 'Answered, but not with a playable stream',
+  dead: 'Gone, or nothing answered',
+  unknown: 'Could not tell'
+}
 
 type Col = 'i' | 'name' | 'group' | 'status' | 'ms' | 'resolution'
+
+/** A status drawn as its icon in its colour, so it reads without colour too. */
+function StatusIcon({ s, size = 14 }: { s: StreamStatus; size?: number }): React.JSX.Element {
+  const I = ST[s].icon
+  return (
+    <I
+      size={size}
+      strokeWidth={2.2}
+      aria-hidden
+      className="flex-none"
+      style={{ color: ST[s].color }}
+    />
+  )
+}
+
+/** 0.525 → "0.5 s", 74.2 → "74 s", 190 → "3 min 10 s" */
+const secs = (n: number): string =>
+  n < 10
+    ? `${Math.max(0.1, Math.round(n * 10) / 10)} s`
+    : n < 120
+      ? `${Math.round(n)} s`
+      : `${Math.floor(n / 60)} min ${Math.round(n % 60)} s`
+
+/** "a", "a or b", "a, b or c" */
+const listOf = (xs: string[]): string =>
+  xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`
+
+const openRow = (row: StreamRow, play = false): void =>
+  setState({ dialog: { type: 'stream', row, play } })
+
+function rowActions(x: StreamRow): MenuItem[] {
+  return [
+    { label: 'Play preview', icon: <Play size={14} />, onSelect: () => openRow(x, true) },
+    { label: 'Details', icon: <Info size={14} />, onSelect: () => openRow(x) },
+    'sep',
+    {
+      label: 'Copy link',
+      icon: <Link2 size={14} />,
+      onSelect: () => copy(x.url, 'Link copied')
+    },
+    {
+      label: 'Copy as playlist entry',
+      icon: <Copy size={14} />,
+      onSelect: () =>
+        copy(
+          `#EXTINF:-1 tvg-id="${x.tvg_id}" tvg-logo="${x.logo}" group-title="${x.group}",${x.name}\n${x.url}`,
+          'Playlist entry copied'
+        )
+    }
+  ]
+}
 
 export function StreamsView(): React.JSX.Element | null {
   const r = useStore((s) => s.result)
   const [filter, setFilter] = useState<'all' | StreamStatus>('all')
-  const [group, setGroup] = useState('')
-  const [q0, setQ] = useState('')
-  const q = useDebounced(q0).trim()
+  const [group, setGroup] = useState('*')
+  const q = useDebounced(useStore((s) => s.gq)).trim()
   const [sort, setSort] = useState<{ k: Col; d: number }>({ k: 'i', d: 1 })
   const [shown, setShown] = useState(PAGE)
   const res = r?.type === 'streams' ? r : null
-  const rows = res?.rows ?? []
+  const rows = useMemo(() => res?.rows ?? [], [res])
 
   const counts = useMemo(() => {
     const c: Record<StreamStatus, number> = { ok: 0, blocked: 0, broken: 0, dead: 0, unknown: 0 }
     for (const x of rows) c[x.status]++
     return c
   }, [rows])
-  const groups = useMemo(
-    () => [...new Set(rows.map((x) => x.group))].filter(Boolean).sort(),
-    [rows]
-  )
+  const groups = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const x of rows) if (x.group) m.set(x.group, (m.get(x.group) ?? 0) + 1)
+    return [...m].sort((a, b) => a[0].localeCompare(b[0]))
+  }, [rows])
+  const hasQuality = useMemo(() => rows.some((x) => x.resolution || x.bitrate), [rows])
   const list = useMemo(() => {
     const t = termTest(q)
     const l = rows.filter(
       (x) =>
         (filter === 'all' || x.status === filter) &&
-        (!group || x.group === group) &&
+        (group === '*' || x.group === group) &&
         (!q || t(`${x.name} ${x.group}`))
     )
     const key = (x: StreamRow): string | number =>
@@ -75,147 +150,246 @@ export function StreamsView(): React.JSX.Element | null {
   if (!res) return null
 
   const pct = res.total ? res.done / res.total : 0
+  const okPct = res.done ? counts.ok / res.done : 0
+  const narrowed = filter !== 'all' || group !== '*' || !!q
   const exp = async (fmt: 'm3u' | 'csv', which: 'ok' | 'playable' | 'all'): Promise<void> => {
     if (!res.start.job && !res.history) return toast('Nothing to export', 'bad')
     const out = await window.api.streams.export({ id: res.start.job ?? res.history!, fmt, which })
     if (out.saved) toast(`Saved ${out.saved}`, 'ok')
     else if (out.error) toast(out.error, 'bad')
   }
+  // this once only: the saved default stays as it is
+  const checkAll = (): void => {
+    if (getState().busy) return
+    setState({ result: null, status: null })
+    void runStreams(getState().text.trim(), { liveOnly: false })
+  }
   const th = (k: Col, label: string, right = false): React.JSX.Element => (
     <th
       onClick={() => setSort({ k, d: sort.k === k ? -sort.d : 1 })}
+      aria-sort={sort.k === k ? (sort.d < 0 ? 'descending' : 'ascending') : undefined}
       className={clsx(
-        'sticky top-0 z-10 cursor-pointer select-none bg-[var(--panel-solid)] px-4 py-3 text-[11px] font-semibold uppercase tracking-wider',
+        'sticky top-[60px] z-10 cursor-pointer select-none border-b border-line bg-[var(--panel-solid)] px-4 py-3 text-[12px] font-semibold transition-colors',
         right && 'text-right',
-        sort.k === k ? 'text-[var(--accent)]' : 'text-faint hover:text-muted'
+        sort.k === k ? 'text-[var(--accent-text)]' : 'text-faint hover:text-muted'
       )}
     >
-      {label}
-      {sort.k === k && (sort.d < 0 ? ' ↓' : ' ↑')}
+      <span className={clsx('inline-flex items-center gap-1', right && 'flex-row-reverse')}>
+        {label}
+        <ChevronDown
+          size={12}
+          className={clsx(
+            'transition-[transform,opacity] duration-200',
+            sort.k === k ? 'opacity-100' : 'opacity-0',
+            sort.k === k && sort.d < 0 && 'rotate-180'
+          )}
+        />
+      </span>
     </th>
   )
 
+  const present = ORDER.filter((s) => counts[s] > 0)
+  const absent = ORDER.filter((s) => s !== 'ok' && !counts[s])
+  const clear = (): void => {
+    setFilter('all')
+    setGroup('*')
+    setState({ gq: '' })
+  }
+
   return (
-    <section className="mt-6 space-y-4">
-      {res.saved && <SavedBanner time={res.saved.time} />}
-      <div className="glass flex flex-wrap items-center gap-6 rounded-3xl p-5">
-        <Donut parts={ORDER.map((s) => ({ value: counts[s], color: ST[s].color }))}>
-          <div className="text-center">
-            <CountUp value={Math.round(pct * 100)} className="text-[26px] font-semibold" />
-            <span className="text-[14px] text-muted">%</span>
-            <div className="text-[11px] text-faint">{res.running ? 'checked' : 'done'}</div>
-          </div>
-        </Donut>
-        <div className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+    <section className="mt-5 space-y-4">
+      {/* summary: the headline is the answer, the chips are the filter */}
+      <div className="glass rounded-2xl p-5">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="display text-[22px] font-semibold tracking-tight">
+            {res.running ? (
+              <>
+                Checking… <span className="tnum">{fmt(res.done)}</span>
+                <span className="text-muted"> of {fmt(res.total)}</span>
+              </>
+            ) : (
+              <>
+                <span className="tnum">{fmt(counts.ok)}</span> of{' '}
+                <span className="tnum">{fmt(res.total)}</span> channels work
+              </>
+            )}
+          </h2>
+          <span className="tnum text-[12.5px] text-muted">
+            {res.running
+              ? `${Math.round(pct * 100)}%`
+              : `${Math.round(okPct * 100)}% · checked in ${secs(res.seconds)}`}
+            {res.start.groups ? ` · ${fmt(res.start.groups)} groups` : ''}
+            {res.start.cut ? ` · first ${fmt(res.total)} only` : ''}
+          </span>
+        </div>
+
+        {/* one bar, split by status */}
+        <div
+          className="mt-3 flex h-2 overflow-hidden rounded-full bg-[var(--surface-3)]"
+          role="img"
+          aria-label={present.map((s) => `${counts[s]} ${ST[s].label.toLowerCase()}`).join(', ')}
+        >
           {ORDER.map((s) => (
-            <button
+            <motion.span
               key={s}
-              onClick={() => setFilter(filter === s ? 'all' : s)}
-              className={clsx(
-                'rounded-2xl border px-4 py-3 text-left transition-colors',
-                filter === s
-                  ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)]'
-                  : 'border-line bg-panel2 hover:border-[var(--line-2)]'
-              )}
-            >
-              <div className="flex items-center gap-2 text-[12px] font-medium text-muted">
-                <Dot tone={ST[s].tone} />
-                {ST[s].label}
-              </div>
-              <CountUp
-                value={counts[s]}
-                className="block text-[22px] font-semibold tracking-tight"
-              />
-            </button>
+              className="h-full"
+              style={{ background: ST[s].color }}
+              initial={false}
+              animate={{ width: `${res.total ? (100 * counts[s]) / res.total : 0}%` }}
+              transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
+            />
           ))}
         </div>
-        <div className="w-full text-[12px] text-faint">
-          {fmt(res.done)} of {fmt(res.total)} streams · {res.seconds}s
-          {res.start.groups ? ` · ${fmt(res.start.groups)} groups` : ''}
-          {res.start.skipped ? ` · ${fmt(res.start.skipped)} movies/series skipped` : ''}
-          {res.start.cut ? ` · limited to the first ${fmt(res.total)}` : ''}
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {present.map((s) => {
+            const on = filter === s
+            return (
+              <motion.button
+                key={s}
+                layout="position"
+                whileTap={{ scale: 0.97 }}
+                title={MEANS[s]}
+                aria-pressed={on}
+                onClick={() => setFilter(on ? 'all' : s)}
+                className={clsx(
+                  'inline-flex h-8 items-center gap-2 rounded-xl border px-3 text-[12.5px] transition-colors',
+                  on
+                    ? 'border-[var(--accent-line)] bg-[var(--accent-soft)]'
+                    : 'border-line hover:border-[var(--line-2)] hover:bg-[var(--surface-2)]'
+                )}
+              >
+                <StatusIcon s={s} />
+                <span className="font-medium">{ST[s].label}</span>
+                <span className="tnum text-muted">{fmt(counts[s])}</span>
+                {on && <X size={12} className="-mr-1 text-muted" />}
+              </motion.button>
+            )
+          })}
+          {!res.running && absent.length > 0 && (
+            <span className="ml-1 text-[12.5px] text-faint">
+              No {listOf(absent.map((s) => ST[s].label.toLowerCase()))} links
+            </span>
+          )}
         </div>
+
+        {!!res.start.skipped && !res.running && (
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-[12.5px]">
+            <Layers size={15} className="text-muted" />
+            <span className="min-w-0 flex-1 text-muted">
+              <b className="font-semibold text-[var(--text)]">
+                {fmt(res.start.skipped)} films and series
+              </b>{' '}
+              were skipped. Only live channels were checked.
+            </span>
+            <Button size="sm" onClick={checkAll}>
+              Check them too
+            </Button>
+          </div>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="field flex h-10 min-w-[220px] flex-1 items-center gap-2 px-3 lg:max-w-[320px]">
-          <Search size={15} className="text-faint" />
-          <input
-            value={q0}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Filter channels: name, group…"
-            className="w-full bg-transparent text-[13px] outline-none"
-          />
-        </div>
-        <Seg
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { v: 'all', label: 'All' },
-            ...ORDER.filter((s) => counts[s]).map((s) => ({
-              v: s,
-              label: `${ST[s].label} ${fmt(counts[s])}`
-            }))
-          ]}
-        />
+      {/* toolbar: stays in view while the list scrolls */}
+      <div className="sticky top-0 z-20 -mx-2 flex min-h-[60px] flex-wrap items-center gap-2 bg-[var(--bg)] px-2 py-2.5">
         {groups.length > 1 && (
-          <select
+          <Select
+            label="Group"
             value={group}
-            onChange={(e) => setGroup(e.target.value)}
-            className="field h-10 max-w-[220px] cursor-pointer px-3 text-[13px]"
-          >
-            <option value="">All groups ({groups.length})</option>
-            {groups.map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </select>
+            onChange={setGroup}
+            className="w-[220px]"
+            options={[
+              { v: '*', label: `All groups`, hint: groups.length },
+              ...groups.map(([g, n]) => ({ v: g, label: g, hint: n }))
+            ]}
+          />
         )}
+        <span className="flex items-center gap-2 px-1 text-[12.5px] text-muted">
+          <span className="tnum">
+            {narrowed
+              ? `${fmt(list.length)} of ${fmt(rows.length)} channels`
+              : `${fmt(rows.length)} channels`}
+            {q && <> matching “{q}”</>}
+          </span>
+          {narrowed && (
+            <button onClick={clear} className="text-accent font-medium hover:underline">
+              Show all
+            </button>
+          )}
+        </span>
         <div className="flex-1" />
         <Button
           icon={<Copy size={14} />}
           disabled={!list.length}
+          title="Name and link of each channel in the list, one per line"
           onClick={() =>
             copy(
               list.map((x) => `${x.name}\t${x.url}`).join('\n'),
-              `Copied ${fmt(list.length)} streams`
+              `Copied ${fmt(list.length)} links`
             )
           }
         >
-          Copy {fmt(list.length)}
+          Copy {fmt(list.length)} links
         </Button>
-        <Button
-          icon={<Download size={14} />}
-          disabled={res.running || !counts.ok}
-          onClick={() => exp('m3u', 'ok')}
-        >
-          Working .m3u
-        </Button>
-        <Button variant="ghost" disabled={res.running} onClick={() => exp('csv', 'all')}>
-          CSV report
-        </Button>
+        <Menu
+          trigger={
+            <Button icon={<Download size={14} />} disabled={res.running}>
+              Export
+              <ChevronDown size={14} className="-mr-1 opacity-70" />
+            </Button>
+          }
+          items={[
+            { heading: 'Playlist (.m3u)' },
+            {
+              label: 'Working channels',
+              hint: fmt(counts.ok),
+              icon: <StatusIcon s="ok" />,
+              disabled: !counts.ok,
+              onSelect: () => void exp('m3u', 'ok')
+            },
+            {
+              label: 'Working and blocked',
+              hint: fmt(counts.ok + counts.blocked),
+              icon: <StatusIcon s="blocked" />,
+              disabled: !counts.ok && !counts.blocked,
+              onSelect: () => void exp('m3u', 'playable')
+            },
+            {
+              label: 'Every channel',
+              hint: fmt(rows.length),
+              icon: <ListVideo size={14} />,
+              onSelect: () => void exp('m3u', 'all')
+            },
+            'sep',
+            {
+              label: 'Report for Excel (.csv)',
+              icon: <FileSpreadsheet size={14} />,
+              onSelect: () => void exp('csv', 'all')
+            }
+          ]}
+        />
       </div>
 
-      <div className="glass overflow-hidden rounded-2xl">
-        <div className="max-h-[calc(100vh-360px)] overflow-auto">
-          <table className="w-full border-collapse text-[13px]">
-            <thead>
-              <tr className="border-b border-line">
-                {th('i', '#')}
-                {th('name', 'Channel')}
-                {th('group', 'Group')}
-                {th('status', 'Status')}
-                {th('ms', 'Response', true)}
-                {th('resolution', 'Quality', true)}
-              </tr>
-            </thead>
-            <tbody>
-              {list.slice(0, shown).map((x) => (
+      <div className="glass overflow-clip rounded-2xl">
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr>
+              {th('i', '#')}
+              {th('name', 'Channel')}
+              {th('group', 'Group')}
+              {th('status', 'Status')}
+              {th('ms', 'Response', true)}
+              {hasQuality && th('resolution', 'Quality', true)}
+              <th className="sticky top-[60px] z-10 w-[112px] border-b border-line bg-[var(--panel-solid)]" />
+            </tr>
+          </thead>
+          <tbody>
+            {list.slice(0, shown).map((x) => (
+              <ContextMenu key={x.i} items={rowActions(x)}>
                 <motion.tr
-                  key={x.i}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  onClick={() => setState({ dialog: { type: 'stream', row: x } })}
-                  className="cursor-pointer border-b border-line transition-colors hover:bg-panel2"
+                  onClick={() => openRow(x)}
+                  className="group cursor-pointer border-b border-line transition-colors last:border-b-0 hover:bg-panel2 data-[state=open]:bg-panel2"
                 >
                   <td className="tnum px-4 py-2.5 text-faint">{x.i + 1}</td>
                   <td className="max-w-[320px] px-4 py-2.5">
@@ -239,38 +413,66 @@ export function StreamsView(): React.JSX.Element | null {
                   <td className="max-w-[200px] truncate px-4 py-2.5 text-muted">{x.group}</td>
                   <td className="px-4 py-2.5">
                     <span className="inline-flex items-center gap-2">
-                      <Dot tone={ST[x.status].tone} />
+                      <StatusIcon s={x.status} />
                       <span className="font-medium">{ST[x.status].label}</span>
+                      {x.status !== 'ok' && x.reason && (
+                        <span className="max-w-[240px] truncate text-[12px] text-muted">
+                          · {reasonText(x.reason)}
+                        </span>
+                      )}
                     </span>
-                    {x.status !== 'ok' && (
-                      <div className="max-w-[260px] truncate text-[11.5px] text-muted">
-                        {x.reason}
-                      </div>
-                    )}
                   </td>
                   <td className="tnum px-4 py-2.5 text-right text-muted">
-                    {x.ms === '' ? '–' : `${x.ms} ms`}
+                    {x.ms === '' ? '' : `${x.ms} ms`}
                   </td>
-                  <td className="tnum whitespace-nowrap px-4 py-2.5 text-right text-muted">
-                    {[x.resolution, x.bitrate].filter(Boolean).join(' · ') || '–'}
+                  {hasQuality && (
+                    <td className="tnum whitespace-nowrap px-4 py-2.5 text-right text-muted">
+                      {[x.resolution, x.bitrate].filter(Boolean).join(' · ')}
+                    </td>
+                  )}
+                  <td className="px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 group-data-[state=open]:opacity-100">
+                      <IconButton
+                        title="Play preview"
+                        onClick={() => openRow(x, true)}
+                        className="hover:text-accent h-8 w-8"
+                      >
+                        <Play size={14} />
+                      </IconButton>
+                      <IconButton
+                        title="Copy link"
+                        onClick={() => copy(x.url, 'Link copied')}
+                        className="h-8 w-8"
+                      >
+                        <Link2 size={14} />
+                      </IconButton>
+                      <Menu
+                        items={rowActions(x)}
+                        trigger={
+                          <IconButton title="More" className="h-8 w-8">
+                            <MoreHorizontal size={15} />
+                          </IconButton>
+                        }
+                      />
+                    </div>
                   </td>
                 </motion.tr>
-              ))}
-            </tbody>
-          </table>
-          {list.length > shown && (
-            <div className="p-4 text-center">
-              <Button size="sm" onClick={() => setShown(shown + PAGE * 3)}>
-                Show more ({fmt(list.length - shown)} left)
-              </Button>
-            </div>
-          )}
-          {!list.length && (
-            <div className="py-14 text-center text-muted">
-              {res.running ? 'Results appear here as streams are checked…' : 'Nothing here.'}
-            </div>
-          )}
-        </div>
+              </ContextMenu>
+            ))}
+          </tbody>
+        </table>
+        {list.length > shown && (
+          <div className="p-4 text-center">
+            <Button size="sm" onClick={() => setShown(shown + PAGE * 3)}>
+              Show more ({fmt(list.length - shown)} left)
+            </Button>
+          </div>
+        )}
+        {!list.length && (
+          <div className="py-14 text-center text-muted">
+            {res.running ? 'Results appear here as streams are checked…' : 'Nothing here.'}
+          </div>
+        )}
       </div>
     </section>
   )
@@ -280,61 +482,125 @@ export function StreamDialog(): React.JSX.Element {
   const d = useStore((s) => s.dialog)
   const row = d?.type === 'stream' ? d.row : null
   const close = (): void => setState({ dialog: null })
-  const facts: [string, React.ReactNode][] = row
-    ? (
-        [
-          ['Status', `${ST[row.status].label}${row.reason ? ` — ${row.reason}` : ''}`],
-          ['Group', row.group],
-          ['HTTP code', row.code],
-          ['Response', row.ms === '' ? '' : `${row.ms} ms`],
-          ['Type', row.type],
-          ['Resolution', row.resolution],
-          ['Bitrate', row.bitrate],
-          ['Codecs', row.codecs],
-          ['Frame rate', row.fps],
-          ['Variants', row.variants],
-          ['Server', row.server],
-          ['EPG id', row.tvg_id]
-        ] as [string, React.ReactNode][]
-      ).filter(([, v]) => v !== '' && v != null)
-    : []
   return (
-    <Modal open={!!row} onClose={close} width={640}>
+    <Modal open={!!row} onClose={close} width={720}>
       {row && (
-        <>
-          <ModalHeader title={row.name} sub={row.group} onClose={close} />
-          <div className="space-y-4 overflow-auto px-6 py-5">
-            <div className="grid grid-cols-2 gap-x-6">
-              {facts.map(([k, v]) => (
-                <div
-                  key={k}
-                  className={clsx(
-                    'flex justify-between gap-3 border-b border-dashed border-line py-2 text-[13px]',
-                    k === 'Status' && 'col-span-2'
-                  )}
-                >
-                  <span className="text-muted">{k}</span>
-                  <b className="truncate font-semibold">{v}</b>
-                </div>
-              ))}
-            </div>
-            <div>
-              <div className="mb-1 text-[12px] text-muted">Stream URL</div>
-              <div className="mono break-all rounded-xl bg-panel2 p-3 text-[12px]">{row.url}</div>
-              {row.final_url && row.final_url !== row.url && (
-                <div className="mono mt-2 break-all rounded-xl bg-panel2 p-3 text-[12px] text-muted">
-                  → {row.final_url}
-                </div>
-              )}
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button icon={<Copy size={14} />} onClick={() => copy(row.url, 'Stream URL copied')}>
-                Copy URL
-              </Button>
-            </div>
-          </div>
-        </>
+        <StreamDetails
+          key={row.i}
+          row={row}
+          play={d?.type === 'stream' && !!d.play}
+          onClose={close}
+        />
       )}
     </Modal>
+  )
+}
+
+function StreamDetails({
+  row,
+  play,
+  onClose
+}: {
+  row: StreamRow
+  play: boolean
+  onClose: () => void
+}): React.JSX.Element {
+  const [playing, setPlaying] = useState(play)
+  const facts = (
+    [
+      ['Status', `${ST[row.status].label}${row.reason ? ` · ${reasonText(row.reason)}` : ''}`],
+      ['Group', row.group],
+      ['HTTP code', row.code],
+      ['Response', row.ms === '' ? '' : `${row.ms} ms`],
+      ['Type', row.type],
+      ['Resolution', row.resolution],
+      ['Bitrate', row.bitrate],
+      ['Codecs', row.codecs],
+      ['Frame rate', row.fps],
+      ['Variants', row.variants],
+      ['Server', row.server],
+      ['EPG id', row.tvg_id]
+    ] as [string, React.ReactNode][]
+  ).filter(([, v]) => v !== '' && v != null)
+  return (
+    <>
+      <ModalHeader
+        title={
+          <span className="flex items-center gap-2.5">
+            <StatusIcon s={row.status} size={17} />
+            <span className="truncate">{row.name}</span>
+          </span>
+        }
+        sub={row.group}
+        onClose={onClose}
+      />
+      <div className="space-y-4 overflow-auto px-6 py-5">
+        {/* a quick look: does it really play? */}
+        <div className="relative aspect-video overflow-hidden rounded-2xl bg-black ring-1 ring-line">
+          <AnimatePresence mode="wait" initial={false}>
+            {playing ? (
+              <motion.div
+                key="v"
+                className="absolute inset-0"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+              >
+                <VideoPlayer compact live url={row.url} title={row.name} logo={row.logo} />
+              </motion.div>
+            ) : (
+              <motion.button
+                key="p"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setPlaying(true)}
+                className="group absolute inset-0 grid place-items-center"
+              >
+                <span className="relative flex flex-col items-center gap-3">
+                  <motion.span
+                    whileHover={{ scale: 1.08 }}
+                    whileTap={{ scale: 0.95 }}
+                    className="grad-btn grid h-16 w-16 place-items-center rounded-full"
+                  >
+                    <Play size={24} fill="currentColor" className="ml-1" />
+                  </motion.span>
+                  <span className="text-[13px] font-medium text-white/80">Play preview</span>
+                </span>
+              </motion.button>
+            )}
+          </AnimatePresence>
+        </div>
+
+        <div className="grid grid-cols-2 gap-x-6">
+          {facts.map(([k, v]) => (
+            <div
+              key={k}
+              className={clsx(
+                'flex justify-between gap-3 border-b border-dashed border-line py-2 text-[13px]',
+                k === 'Status' && 'col-span-2'
+              )}
+            >
+              <span className="text-muted">{k}</span>
+              <b className="truncate font-semibold">{v}</b>
+            </div>
+          ))}
+        </div>
+        <div>
+          <div className="mb-1 text-[12px] text-muted">Stream link</div>
+          <div className="mono break-all rounded-xl bg-panel2 p-3 text-[12px]">{row.url}</div>
+          {row.final_url && row.final_url !== row.url && (
+            <div className="mono mt-2 break-all rounded-xl bg-panel2 p-3 text-[12px] text-muted">
+              → {row.final_url}
+            </div>
+          )}
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button icon={<Link2 size={14} />} onClick={() => copy(row.url, 'Link copied')}>
+            Copy link
+          </Button>
+        </div>
+      </div>
+    </>
   )
 }

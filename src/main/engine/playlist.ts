@@ -6,6 +6,7 @@ import type {
   PlaylistResult,
   ProbeResult
 } from '../../shared/types'
+import { APP_NAME } from '../../shared/brand'
 import { detect } from './detect'
 import { session } from './stalker'
 import { xtreamApi, xtreamParts } from './xtream'
@@ -198,7 +199,7 @@ export function exportStreams(
       .join('')
   const lines = [
     head,
-    `# Checked ${new Date().toISOString().slice(0, 16).replace('T', ' ')} with IPTV Checker · ${idx.length} streams (${which})`
+    `# Checked ${new Date().toISOString().slice(0, 16).replace('T', ' ')} with ${APP_NAME} · ${idx.length} streams (${which})`
   ]
   for (const i of idx) {
     const e = entries[i]

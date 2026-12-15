@@ -16,7 +16,8 @@ import {
 } from '../lib/format'
 import { copy, getState, setState, toast, useStore } from '../lib/store'
 import { ordered, SORTS } from './BatchView'
-import { Button, Check, Modal, ModalHeader, Seg, Spinner, useDebounced } from './ui'
+import { Button, Check, Modal, ModalHeader, Seg, Spinner } from './ui'
+import { useDebounced } from '../lib/hooks'
 
 const OPT_LABEL: [keyof CopyOptions, string][] = [
   ['header', 'Heading with date and totals'],
@@ -237,9 +238,7 @@ export function CopyDialog(): React.JSX.Element {
 }
 
 const Label = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
-  <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-faint">
-    {children}
-  </div>
+  <div className="mb-2 text-[12px] font-semibold text-faint">{children}</div>
 )
 
 /** Choose categories from an Xtream or Stalker account and build an .m3u from them. */
@@ -444,7 +443,7 @@ export function PlaylistDialog(): React.JSX.Element {
                       size="sm"
                       icon={<Link2 size={13} />}
                       onClick={() =>
-                        copy(res.url!, 'Playlist link copied — works while the app is open')
+                        copy(res.url!, 'Playlist link copied. It works while the app is open')
                       }
                     >
                       Copy link

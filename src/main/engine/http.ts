@@ -38,6 +38,8 @@ export interface GetOptions {
   size?: number // bytes to read at most
   ranged?: boolean
   headers?: Record<string, string>
+  /** bytes read so far and the expected total (0 when the server does not say) */
+  progress?: (got: number, total: number) => void
 }
 
 const header = (h: Record<string, string | string[] | undefined>, k: string): string => {
@@ -84,10 +86,12 @@ export async function httpGet(url: string, opts: GetOptions = {}): Promise<GetRe
     }
     const chunks: Buffer[] = []
     let got = 0
+    const total = Number(header(h, 'content-length')) || 0
     try {
       for await (const chunk of res.body) {
         chunks.push(chunk as Buffer)
         got += (chunk as Buffer).length
+        opts.progress?.(got, total)
         if (got >= size) break
       }
     } catch (e) {

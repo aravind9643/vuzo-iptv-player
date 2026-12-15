@@ -269,10 +269,21 @@ export function VideoPlayer({
         else localStorage.setItem(key, String(Math.floor(v.currentTime)))
       }
     }, 5000)
+    // the last spot seen while playing: by the time this effect is cleaned up the engine may
+    // already have emptied the video
+    let at = 0
+    let dur = 0
+    const onTime = (): void => {
+      if (v.currentTime > 0) [at, dur] = [v.currentTime, v.duration]
+    }
     v.addEventListener('loadedmetadata', onMeta, { once: true })
+    v.addEventListener('timeupdate', onTime)
     return () => {
       clearInterval(t)
       v.removeEventListener('loadedmetadata', onMeta)
+      v.removeEventListener('timeupdate', onTime)
+      // keep the exact spot when this player goes (to the corner player and back, say)
+      if (at > 30 && dur - at >= 60) localStorage.setItem(key, String(Math.floor(at)))
     }
   }, [url, live, flash])
 

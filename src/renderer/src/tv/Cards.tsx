@@ -105,25 +105,30 @@ export function Shelf({
     <section className="group/shelf">
       <div className="mb-3 flex items-end gap-3 px-8">
         <div className="min-w-0 flex-1">
-          <h2 className="display text-[18px] font-semibold">{title}</h2>
+          {/* "See all" beside the title: on a short row it would float far from the cards */}
+          <div className="flex items-baseline gap-3">
+            <h2 className="display text-[18px] font-semibold">{title}</h2>
+            {all && (
+              <button
+                onClick={all}
+                className="text-accent inline-flex items-center gap-0.5 text-[12.5px] font-medium hover:underline"
+              >
+                See all <ChevronRight size={14} className="self-center" />
+              </button>
+            )}
+          </div>
           {sub && <div className="text-[12px] text-faint">{sub}</div>}
         </div>
-        {all && (
-          <button
-            onClick={all}
-            className="text-accent inline-flex items-center gap-0.5 text-[12.5px] font-medium hover:underline"
-          >
-            See all <ChevronRight size={14} />
-          </button>
+        {(edge.l || edge.r) && (
+          <div className="flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/shelf:opacity-100">
+            <ArrowBtn disabled={!edge.l} onClick={() => page(-1)} label="Scroll back">
+              <ChevronLeft size={16} />
+            </ArrowBtn>
+            <ArrowBtn disabled={!edge.r} onClick={() => page(1)} label="Scroll on">
+              <ChevronRight size={16} />
+            </ArrowBtn>
+          </div>
         )}
-        <div className="flex gap-1 opacity-0 transition-opacity group-hover/shelf:opacity-100">
-          <ArrowBtn disabled={!edge.l} onClick={() => page(-1)} label="Scroll back">
-            <ChevronLeft size={16} />
-          </ArrowBtn>
-          <ArrowBtn disabled={!edge.r} onClick={() => page(1)} label="Scroll on">
-            <ChevronRight size={16} />
-          </ArrowBtn>
-        </div>
       </div>
       <div
         ref={ref}

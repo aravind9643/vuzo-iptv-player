@@ -49,7 +49,7 @@ export function GuideView(): React.JSX.Element {
       <Categories section="live" />
       <div className="flex min-w-0 flex-1 flex-col gap-4 p-4">
         <div className="flex h-[clamp(170px,26vh,240px)] flex-none gap-4">
-          <div className="aspect-video h-full flex-none overflow-hidden rounded-2xl bg-black ring-1 ring-[var(--line)]">
+          <div className="aspect-video h-full flex-none overflow-hidden rounded-2xl bg-[var(--surface)] ring-1 ring-[var(--line)]">
             <Screen idle="Pick a channel in the guide" compact />
           </div>
           <Info sel={sel} />

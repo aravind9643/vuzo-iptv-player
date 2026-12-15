@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { join } from 'node:path'
+import { PLAIN, type Codec } from '../../shared/sealed'
 import type { PLibrary } from '../../shared/types'
 
 /**
@@ -9,7 +10,10 @@ import type { PLibrary } from '../../shared/types'
  * (Xtream stream links depend on the format).
  */
 export class LibCache {
-  constructor(private dir: string) {}
+  constructor(
+    private dir: string,
+    private codec: Codec = PLAIN
+  ) {}
 
   private file(source: string, fmt = 'ts'): string {
     const h = createHash('sha1').update(`${fmt}|${source.trim()}`).digest('hex').slice(0, 20)
@@ -18,7 +22,9 @@ export class LibCache {
 
   async get(source: string, fmt?: string): Promise<PLibrary | null> {
     try {
-      const lib = JSON.parse(await fs.readFile(this.file(source, fmt), 'utf8')) as PLibrary
+      const lib = JSON.parse(
+        this.codec.decode(await fs.readFile(this.file(source, fmt), 'utf8'))
+      ) as PLibrary
       return lib && lib.sections && !lib.error ? lib : null
     } catch {
       return null
@@ -31,7 +37,7 @@ export class LibCache {
     try {
       await fs.mkdir(this.dir, { recursive: true })
       // write then rename, so a crash never leaves half a file behind
-      await fs.writeFile(`${f}.tmp`, JSON.stringify(lib))
+      await fs.writeFile(`${f}.tmp`, this.codec.encode(JSON.stringify(lib)))
       await fs.rename(`${f}.tmp`, f)
     } catch {
       /* the cache is only a speed-up */

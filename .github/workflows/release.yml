@@ -67,7 +67,7 @@ jobs:
       - name: Make the installers
         run: npx electron-builder ${{ matrix.target }} --publish never
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: vuzo-${{ matrix.name }}
           path: ${{ matrix.files }}
@@ -83,7 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
